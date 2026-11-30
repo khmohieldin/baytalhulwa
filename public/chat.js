@@ -262,22 +262,43 @@
     return bubble;
   }
 
-  function botReply(payload, delay = 480) {
+  function computeHumanTypingDelay(payload) {
+    const rawText = payload.text
+      ? String(payload.text)
+      : payload.html
+      ? String(payload.html).replace(/<[^>]+>/g, ' ')
+      : '';
+    const charCount = rawText.replace(/\s+/g, ' ').trim().length;
+    // ~30ms per character + natural jitter, clamped between 1.2s and 5.2s
+    const baseMs = 950 + charCount * 30;
+    const jitter = Math.floor(Math.random() * 450) - 150;
+    return Math.max(1200, Math.min(5200, baseMs + jitter));
+  }
+
+  function botReply(payload, customDelay = null) {
     return new Promise((resolve) => {
-      storeSubtitleEl.textContent = 'يكتب الآن...';
-      const typingBubble = document.createElement('div');
-      typingBubble.className = 'wa-msg bot';
-      typingBubble.innerHTML =
-        '<div class="wa-typing"><span></span><span></span><span></span></div>';
-      chatMessages.appendChild(typingBubble);
-      scrollToBottom();
+      const readPause = 350 + Math.floor(Math.random() * 350); // 0.35s - 0.7s reading pause
+      const typingDuration =
+        typeof customDelay === 'number' && customDelay > 0
+          ? customDelay
+          : computeHumanTypingDelay(payload);
 
       setTimeout(() => {
-        typingBubble.remove();
-        storeSubtitleEl.textContent = chatConfig.storeSubtitle;
-        addMessage({ sender: 'bot', ...payload });
-        resolve();
-      }, delay);
+        storeSubtitleEl.textContent = 'يكتب الآن...';
+        const typingBubble = document.createElement('div');
+        typingBubble.className = 'wa-msg bot';
+        typingBubble.innerHTML =
+          '<div class="wa-typing"><span></span><span></span><span></span></div>';
+        chatMessages.appendChild(typingBubble);
+        scrollToBottom();
+
+        setTimeout(() => {
+          typingBubble.remove();
+          storeSubtitleEl.textContent = chatConfig.storeSubtitle;
+          addMessage({ sender: 'bot', ...payload });
+          resolve();
+        }, typingDuration);
+      }, readPause);
     });
   }
 
@@ -433,7 +454,7 @@
       </div>
     `;
 
-    await botReply({ html: summaryHtml }, 420);
+    await botReply({ html: summaryHtml });
 
     setQuickActions([
       {
@@ -482,21 +503,20 @@
       const closingText = formatTemplate(chatConfig.closingMessage, {
         orderId: String(data.order.id),
       });
-      await botReply({ text: closingText }, 520);
+      await botReply({ text: closingText });
 
       // Send any admin-configured closing extra replies
       const endExtras = (chatConfig.extraReplies || []).filter((r) => r.position === 'end');
       for (const extra of endExtras) {
-        await botReply(
-          { text: formatTemplate(extra.text, { orderId: String(data.order.id) }) },
-          450
-        );
+        await botReply({
+          text: formatTemplate(extra.text, { orderId: String(data.order.id) }),
+        });
       }
 
       // Send any admin-configured closing action link buttons (title only, opens native app!)
       const endLinks = (chatConfig.actionLinks || []).filter((l) => l.position !== 'start');
       if (endLinks.length > 0) {
-        await botReply({ html: buildActionLinksHtml(endLinks) }, 380);
+        await botReply({ html: buildActionLinksHtml(endLinks) }, 1400);
       }
 
       setQuickActions([
@@ -693,12 +713,12 @@
 
     const startExtras = (chatConfig.extraReplies || []).filter((r) => r.position === 'start');
     for (const extra of startExtras) {
-      await botReply({ text: formatTemplate(extra.text) }, 350);
+      await botReply({ text: formatTemplate(extra.text) });
     }
 
     const startLinks = (chatConfig.actionLinks || []).filter((l) => l.position === 'start');
     if (startLinks.length > 0) {
-      await botReply({ html: buildActionLinksHtml(startLinks) }, 320);
+      await botReply({ html: buildActionLinksHtml(startLinks) }, 1300);
     }
 
     const baseWelcome = formatTemplate(chatConfig.welcomeMessage);
@@ -706,7 +726,7 @@
       ? `📌 بخصوص: (${sourcePost})\n\n${baseWelcome}`
       : baseWelcome;
 
-    await botReply({ text: welcomeText }, 420);
+    await botReply({ text: welcomeText });
   }
 
   async function loadConfig() {
