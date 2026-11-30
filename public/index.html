@@ -12,19 +12,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/chat.css?v=9" />
-  <link rel="stylesheet" href="/admin.css?v=9" />
+  <link rel="stylesheet" href="/chat.css?v=11" />
+  <link rel="stylesheet" href="/admin.css?v=11" />
 </head>
 <body>
   <div class="wa-shell">
     <!-- WhatsApp Header -->
     <header class="wa-header">
-      <div id="adminTrigger" class="wa-header-profile" style="user-select:none;-webkit-user-select:none;cursor:default;">
-        <div class="wa-avatar">
+      <div class="wa-header-profile">
+        <div id="avatarTrigger" class="wa-avatar" role="button" tabindex="0" title="عرض صورة البروفايل" style="cursor:pointer;">
           <img src="/logo.jpg" alt="بيت الحاجات الحلوه" class="wa-avatar-img" />
           <span class="wa-online-dot" aria-hidden="true"></span>
         </div>
-        <div class="wa-header-info">
+        <div id="adminTrigger" class="wa-header-info" style="user-select:none;-webkit-user-select:none;cursor:default;">
           <h1 id="storeName">بيت الحلوة</h1>
           <p id="storeSubtitle">متصل الآن • نرد فوراً</p>
         </div>
@@ -308,11 +308,22 @@
     </div>
   </div>
 
+  <!-- Profile Picture Lightbox Modal -->
+  <div id="avatarModal" class="avatar-modal" hidden>
+    <div class="avatar-modal-card">
+      <div class="avatar-modal-top">
+        <span id="avatarModalName">بيت الحلوة</span>
+        <button id="closeAvatarModal" type="button" class="avatar-modal-close" aria-label="إغلاق">✕</button>
+      </div>
+      <img src="/logo.jpg" alt="شعار المتجر" class="avatar-modal-img" />
+    </div>
+  </div>
+
   <!-- Background SoundCloud Audio Container -->
   <div id="scPlayerHost" class="sc-hidden-host" aria-hidden="true"></div>
 
   <script src="https://w.soundcloud.com/player/api.js"></script>
-  <script src="/chat.js?v=10"></script>
-  <script src="/admin-drawer.js?v=10"></script>
+  <script src="/chat.js?v=11"></script>
+  <script src="/admin-drawer.js?v=11"></script>
 </body>
 </html>

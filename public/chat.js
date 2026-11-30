@@ -13,17 +13,75 @@
   const storeSubtitleEl = document.getElementById('storeSubtitle');
   const audioToggleBtn = document.getElementById('audioToggleBtn');
   const scPlayerHost = document.getElementById('scPlayerHost');
+  const avatarTrigger = document.getElementById('avatarTrigger');
+  const avatarModal = document.getElementById('avatarModal');
+  const avatarModalName = document.getElementById('avatarModalName');
+  const closeAvatarModal = document.getElementById('closeAvatarModal');
+
+  if (avatarTrigger && avatarModal) {
+    avatarTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (avatarModalName) avatarModalName.textContent = chatConfig.storeName;
+      avatarModal.hidden = false;
+    });
+    if (closeAvatarModal) {
+      closeAvatarModal.addEventListener('click', () => {
+        avatarModal.hidden = true;
+      });
+    }
+    avatarModal.addEventListener('click', (e) => {
+      if (e.target === avatarModal) avatarModal.hidden = true;
+    });
+  }
 
   let scWidget = null;
   let scCurrentUrl = '';
   let scPlaying = false;
   let scUserPaused = false;
+  let scAutoStopped = false;
   let scReady = false;
-  let scUserInteracted = false;
   let scUnlockBound = false;
+  let scStopTimer = null;
+  let scFadeTimer = null;
+
+  function clearScTimers() {
+    clearTimeout(scStopTimer);
+    clearInterval(scFadeTimer);
+    scStopTimer = null;
+    scFadeTimer = null;
+  }
+
+  function scheduleAutoStopAfter30s() {
+    if (scStopTimer) return;
+    // Gently fade out starting at 28s, pause completely at 30s
+    scStopTimer = setTimeout(() => {
+      if (!scWidget || !scPlaying) return;
+      let vol = 80;
+      scFadeTimer = setInterval(() => {
+        vol = Math.max(0, vol - 10);
+        try {
+          scWidget.setVolume(vol);
+        } catch {
+          // ignore
+        }
+        if (vol <= 0) {
+          clearInterval(scFadeTimer);
+          scFadeTimer = null;
+          scAutoStopped = true;
+          scUserPaused = true;
+          try {
+            scWidget.pause();
+          } catch {
+            // ignore
+          }
+          if (audioToggleBtn) audioToggleBtn.textContent = '🔇';
+        }
+      }, 250);
+    }, 28000);
+  }
 
   function tryStartSoundCloud() {
-    if (!scWidget || scPlaying || scUserPaused) return;
+    if (!scWidget || scPlaying || scUserPaused || scAutoStopped) return;
     try {
       scWidget.setVolume(80);
       scWidget.play();
@@ -35,6 +93,7 @@
   function setupSoundCloud(url) {
     const cleanUrl = String(url || '').trim();
     if (!cleanUrl) {
+      clearScTimers();
       scCurrentUrl = '';
       scWidget = null;
       scPlaying = false;
@@ -45,8 +104,10 @@
     }
 
     if (cleanUrl === scCurrentUrl && scWidget) return;
+    clearScTimers();
     scCurrentUrl = cleanUrl;
     scUserPaused = false;
+    scAutoStopped = false;
     scReady = false;
 
     if (audioToggleBtn) {
@@ -77,22 +138,27 @@
       scWidget.bind(window.SC.Widget.Events.PLAY, () => {
         scPlaying = true;
         if (audioToggleBtn) audioToggleBtn.textContent = '🔊';
+        if (!scAutoStopped) {
+          scheduleAutoStopAfter30s();
+        }
       });
       scWidget.bind(window.SC.Widget.Events.PAUSE, () => {
         scPlaying = false;
-        if (scUserPaused && audioToggleBtn) {
+        if ((scUserPaused || scAutoStopped) && audioToggleBtn) {
           audioToggleBtn.textContent = '🔇';
         }
       });
       scWidget.bind(window.SC.Widget.Events.FINISH, () => {
-        if (!scUserPaused) tryStartSoundCloud();
+        clearScTimers();
+        scPlaying = false;
+        scAutoStopped = true;
+        if (audioToggleBtn) audioToggleBtn.textContent = '🔇';
       });
 
       if (!scUnlockBound) {
         scUnlockBound = true;
         const onUserGesture = () => {
-          scUserInteracted = true;
-          if (scReady && !scPlaying && !scUserPaused) {
+          if (scReady && !scPlaying && !scUserPaused && !scAutoStopped) {
             tryStartSoundCloud();
           }
         };
@@ -108,10 +174,14 @@
     audioToggleBtn.addEventListener('click', () => {
       if (!scWidget) return;
       if (scPlaying) {
+        clearScTimers();
         scUserPaused = true;
         scWidget.pause();
       } else {
+        clearScTimers();
         scUserPaused = false;
+        scAutoStopped = false;
+        scWidget.setVolume(80);
         scWidget.play();
       }
     });
