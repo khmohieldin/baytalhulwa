@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/chat.css?v=7" />
-  <link rel="stylesheet" href="/admin.css?v=7" />
+  <link rel="stylesheet" href="/chat.css?v=9" />
+  <link rel="stylesheet" href="/admin.css?v=9" />
 </head>
 <body>
   <div class="wa-shell">
@@ -70,13 +70,13 @@
             <circle cx="12" cy="13" r="4" />
           </svg>
         </button>
-        <input
+        <textarea
           id="messageInput"
-          type="text"
+          rows="1"
           class="wa-text-input"
           placeholder="اكتب رسالتك هنا..."
           autocomplete="off"
-        />
+        ></textarea>
       </div>
       <button id="sendBtn" class="wa-send-btn" type="button" aria-label="إرسال">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
@@ -312,7 +312,7 @@
   <div id="scPlayerHost" class="sc-hidden-host" aria-hidden="true"></div>
 
   <script src="https://w.soundcloud.com/player/api.js"></script>
-  <script src="/chat.js?v=8"></script>
-  <script src="/admin-drawer.js?v=8"></script>
+  <script src="/chat.js?v=10"></script>
+  <script src="/admin-drawer.js?v=10"></script>
 </body>
 </html>

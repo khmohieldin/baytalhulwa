@@ -159,10 +159,20 @@
       .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
   }
 
+  function getFirstName(fullName) {
+    const clean = String(fullName || '').trim();
+    if (!clean) return '';
+    const parts = clean.split(/\s+/);
+    if (parts[0] === 'عبد' && parts[1]) {
+      return `${parts[0]} ${parts[1]}`;
+    }
+    return parts[0];
+  }
+
   function formatTemplate(tpl, vars = {}) {
     return String(tpl || '')
       .replace(/\{storeName\}/g, vars.storeName ?? chatConfig.storeName)
-      .replace(/\{name\}/g, vars.name ?? orderData.name)
+      .replace(/\{name\}/g, vars.name ?? getFirstName(orderData.name))
       .replace(/\{orderId\}/g, vars.orderId ?? '')
       .replace(/\{details\}/g, vars.details ?? orderData.details);
   }
@@ -269,15 +279,15 @@
       ? String(payload.html).replace(/<[^>]+>/g, ' ')
       : '';
     const charCount = rawText.replace(/\s+/g, ' ').trim().length;
-    // ~30ms per character + natural jitter, clamped between 1.2s and 5.2s
-    const baseMs = 950 + charCount * 30;
-    const jitter = Math.floor(Math.random() * 450) - 150;
-    return Math.max(1200, Math.min(5200, baseMs + jitter));
+    // Realistic human WhatsApp typing (~55ms per character + natural variation, 2.2s to 8.5s)
+    const baseMs = 1700 + charCount * 55;
+    const jitter = Math.floor(Math.random() * 800) - 250;
+    return Math.max(2200, Math.min(8500, baseMs + jitter));
   }
 
   function botReply(payload, customDelay = null) {
     return new Promise((resolve) => {
-      const readPause = 350 + Math.floor(Math.random() * 350); // 0.35s - 0.7s reading pause
+      const readPause = 1000 + Math.floor(Math.random() * 800); // 1.0s - 1.8s natural reading pause
       const typingDuration =
         typeof customDelay === 'number' && customDelay > 0
           ? customDelay
@@ -320,11 +330,17 @@
     scrollToBottom();
   }
 
+  function autoResizeInput() {
+    messageInput.style.height = 'auto';
+    messageInput.style.height = `${Math.min(messageInput.scrollHeight, 135)}px`;
+  }
+
   function setInputState({ placeholder, type = 'text', disabled = false }) {
     messageInput.placeholder = placeholder;
-    messageInput.type = type;
+    messageInput.setAttribute('inputmode', type === 'tel' ? 'tel' : 'text');
     messageInput.disabled = disabled;
     sendBtn.disabled = disabled;
+    autoResizeInput();
     if (!disabled) {
       messageInput.focus();
     }
@@ -501,15 +517,19 @@
 
       step = 'done';
       const closingText = formatTemplate(chatConfig.closingMessage, {
+        name: orderData.name,
         orderId: String(data.order.id),
       });
       await botReply({ text: closingText });
 
-      // Send any admin-configured closing extra replies
+      // Send any admin-configured closing extra replies (with full name)
       const endExtras = (chatConfig.extraReplies || []).filter((r) => r.position === 'end');
       for (const extra of endExtras) {
         await botReply({
-          text: formatTemplate(extra.text, { orderId: String(data.order.id) }),
+          text: formatTemplate(extra.text, {
+            name: orderData.name,
+            orderId: String(data.order.id),
+          }),
         });
       }
 
@@ -562,6 +582,7 @@
     if (!text) return;
 
     messageInput.value = '';
+    autoResizeInput();
     addMessage({ sender: 'user', text });
 
     if (step === 'name') {
@@ -751,6 +772,7 @@
   };
 
   sendBtn.addEventListener('click', handleSend);
+  messageInput.addEventListener('input', autoResizeInput);
   messageInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();

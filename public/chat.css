@@ -544,7 +544,7 @@ body {
   background: var(--wa-footer);
   padding: 8px 10px;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   flex-shrink: 0;
   border-top: 1px solid rgba(0, 0, 0, 0.06);
@@ -553,10 +553,10 @@ body {
 .wa-input-wrap {
   flex: 1;
   background: #ffffff;
-  border-radius: 24px;
+  border-radius: 22px;
   display: flex;
-  align-items: center;
-  padding: 4px 10px;
+  align-items: flex-end;
+  padding: 5px 10px;
   box-shadow: 0 1px 2px rgba(11, 20, 26, 0.07);
 }
 
@@ -589,8 +589,14 @@ body {
   font-size: 15.5px;
   font-weight: 700;
   color: #0b141a;
-  padding: 7px 6px;
+  line-height: 1.5;
+  padding: 6px 6px;
   min-width: 0;
+  max-height: 135px;
+  resize: none;
+  overflow-y: auto;
+  word-wrap: break-word;
+  white-space: pre-wrap;
 }
 
 .sc-hidden-host {
