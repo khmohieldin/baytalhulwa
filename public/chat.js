@@ -51,11 +51,23 @@
     scFadeTimer = null;
   }
 
-  function scheduleAutoStopAfter30s() {
+  function scheduleAutoStop() {
     if (scStopTimer) return;
-    // Gently fade out starting at 28s, pause completely at 30s
+    const durationSec = Number(chatConfig.soundcloudDurationSec ?? 30);
+    if (!Number.isFinite(durationSec) || durationSec <= 0) return; // 0 = no auto-stop
+
+    const fadeMs = durationSec >= 4 ? 2000 : 0;
+    const waitMs = Math.max(500, durationSec * 1000 - fadeMs);
+
     scStopTimer = setTimeout(() => {
       if (!scWidget || !scPlaying) return;
+      if (fadeMs === 0) {
+        scAutoStopped = true;
+        scUserPaused = true;
+        try { scWidget.pause(); } catch {}
+        if (audioToggleBtn) audioToggleBtn.textContent = '🔇';
+        return;
+      }
       let vol = 80;
       scFadeTimer = setInterval(() => {
         vol = Math.max(0, vol - 10);
@@ -77,7 +89,7 @@
           if (audioToggleBtn) audioToggleBtn.textContent = '🔇';
         }
       }, 250);
-    }, 28000);
+    }, waitMs);
   }
 
   function tryStartSoundCloud() {
@@ -139,7 +151,7 @@
         scPlaying = true;
         if (audioToggleBtn) audioToggleBtn.textContent = '🔊';
         if (!scAutoStopped) {
-          scheduleAutoStopAfter30s();
+          scheduleAutoStop();
         }
       });
       scWidget.bind(window.SC.Widget.Events.PAUSE, () => {
