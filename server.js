@@ -248,6 +248,26 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Ensure PostgreSQL table is initialized (works on both Vercel Serverless and standard Node)
+let dbReadyPromise = null;
+function ensureDbReady(_req, res, next) {
+  if (!dbReadyPromise) {
+    dbReadyPromise = db.initDb().catch((err) => {
+      dbReadyPromise = null;
+      throw err;
+    });
+  }
+  dbReadyPromise
+    .then(() => next())
+    .catch((err) => {
+      console.error('Database init error:', err);
+      res.status(500).json({ ok: false, error: 'تعذر الاتصال بقاعدة البيانات.' });
+    });
+}
+
+app.use('/api/orders', ensureDbReady);
+app.use('/api/admin/orders', ensureDbReady);
+
 app.get('/admin', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
@@ -431,28 +451,33 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ ok: false, error: 'حدث خطأ غير متوقع في السيرفر.' });
 });
 
-// Boot Server after DB initialization
-db.initDb()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`\n✅ WhatsApp Order Chat Server is running!`);
-      console.log(`📱 Customer Chat Link: http://localhost:${PORT}`);
-      console.log(`🛡️  Admin Dashboard:    http://localhost:${PORT}/admin`);
-      if (generatedTempPassword) {
-        console.log(`⚠️  No ADMIN_PASSWORD set! Generated one-time password: ${ADMIN_PASSWORD_PLAIN}`);
-        console.log(`   Set ADMIN_PASSWORD_HASH or ADMIN_PASSWORD in .env for production.\n`);
-      } else if (ADMIN_PASSWORD_HASH) {
-        console.log(`🔒 Admin Auth: Protected with scrypt password hash.\n`);
-      } else {
-        if (ADMIN_PASSWORD_PLAIN.length < 10) {
-          console.log(`⚠️  Warning: ADMIN_PASSWORD is short. Use 12+ chars or ADMIN_PASSWORD_HASH.\n`);
+// Export app for Vercel Serverless
+module.exports = app;
+
+// Boot HTTP Server when run directly (local / VPS / Render)
+if (require.main === module) {
+  db.initDb()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`\n✅ WhatsApp Order Chat Server is running!`);
+        console.log(`📱 Customer Chat Link: http://localhost:${PORT}`);
+        console.log(`🛡️  Admin Dashboard:    http://localhost:${PORT}/admin`);
+        if (generatedTempPassword) {
+          console.log(`⚠️  No ADMIN_PASSWORD set! Generated one-time password: ${ADMIN_PASSWORD_PLAIN}`);
+          console.log(`   Set ADMIN_PASSWORD_HASH or ADMIN_PASSWORD in .env for production.\n`);
+        } else if (ADMIN_PASSWORD_HASH) {
+          console.log(`🔒 Admin Auth: Protected with scrypt password hash.\n`);
         } else {
-          console.log(`🔒 Admin Auth: Protected with strong password.\n`);
+          if (ADMIN_PASSWORD_PLAIN.length < 10) {
+            console.log(`⚠️  Warning: ADMIN_PASSWORD is short. Use 12+ chars or ADMIN_PASSWORD_HASH.\n`);
+          } else {
+            console.log(`🔒 Admin Auth: Protected with strong password.\n`);
+          }
         }
-      }
+      });
+    })
+    .catch((err) => {
+      console.error('❌ Failed to initialize database:', err);
+      process.exit(1);
     });
-  })
-  .catch((err) => {
-    console.error('❌ Failed to initialize database:', err);
-    process.exit(1);
-  });
+}
