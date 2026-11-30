@@ -33,12 +33,39 @@ loadEnvFile();
 const db = require('./db');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
-const STORE_NAME = process.env.STORE_NAME || 'خدمة العملاء والطلبات';
-const STORE_SUBTITLE = process.env.STORE_SUBTITLE || 'متصل الآن • نرد فوراً';
 const DEFAULT_COUNTRY_CODE = (process.env.DEFAULT_COUNTRY_CODE || '20').replace(/\D/g, '') || '20';
-const WHATSAPP_GREETING =
-  process.env.WHATSAPP_GREETING ||
-  'أهلاً بك يا {name}، تم استلام طلبك رقم #{orderId} بخصوص: {details}. يسعدنا متابعة طلبك معك!';
+
+const DEFAULT_SETTINGS = {
+  storeName: process.env.STORE_NAME || 'بيت الحلوة',
+  storeSubtitle: process.env.STORE_SUBTITLE || 'متصل الآن • نرد فوراً',
+  welcomeMessage:
+    'أهلاً وسهلاً بك في {storeName}! 👋\nيسعدنا استقبال طلبك والتواصل معك على واتساب.\n\nلتسجيل طلبك في ثواني، من فضلك اكتب اسمك الكريم:',
+  askPhoneMessage:
+    'أهلاً بك يا {name} 👋\nمن فضلك اكتب رقم تليفونك (يفضل عليه واتساب) عشان نتواصل معك بسهولة:',
+  askDetailsMessage:
+    'تمام جداً 👍\nدلوقتي اكتب تفاصيل طلبك بالكامل (اسم المنتج، اللون أو المقاس، الكمية، أو أي ملاحظات):',
+  askPhotoMessage:
+    'لو عندك صور للطلب أو المنتج ابعتها دلوقتي (بحد أقصى 5 صور) 📷\nولو مفيش صور اضغط على "تخطي بدون صور".',
+  closingMessage:
+    '🎉 تم استلام طلبك بنجاح في {storeName}!\nرقم الطلب: #{orderId}\n\nسيتواصل معك فريقنا قريباً على واتساب من خلال الرقم الذي أدخلته. شكراً لتواصلك معنا يا {name}!',
+  whatsappGreeting:
+    process.env.WHATSAPP_GREETING ||
+    'أهلاً بك يا {name}، تم استلام طلبك رقم #{orderId} من {storeName} بخصوص: {details}. يسعدنا متابعة طلبك معك!',
+  extraReplies: [],
+};
+
+async function getEffectiveSettings() {
+  try {
+    const saved = await db.getSettings();
+    return {
+      ...DEFAULT_SETTINGS,
+      ...(saved && typeof saved === 'object' ? saved : {}),
+      extraReplies: Array.isArray(saved?.extraReplies) ? saved.extraReplies : [],
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
 
 // --- Strong Admin Password Setup ---
 const ADMIN_PASSWORD_HASH = (process.env.ADMIN_PASSWORD_HASH || '').trim();
@@ -61,7 +88,6 @@ function verifyAdminPassword(input) {
   const candidate = String(input || '');
   if (!candidate) return false;
 
-  // Preferred: scrypt:<saltHex>:<hashHex>
   if (ADMIN_PASSWORD_HASH.startsWith('scrypt:')) {
     const parts = ADMIN_PASSWORD_HASH.split(':');
     if (parts.length !== 3) return false;
@@ -74,7 +100,6 @@ function verifyAdminPassword(input) {
     );
   }
 
-  // Fallback: constant-time compare against ADMIN_PASSWORD
   const a = crypto.createHash('sha256').update(candidate).digest();
   const b = crypto.createHash('sha256').update(ADMIN_PASSWORD_PLAIN).digest();
   return crypto.timingSafeEqual(a, b);
@@ -140,20 +165,23 @@ function formatWhatsAppPhone(rawPhone) {
   return digits;
 }
 
-function buildWhatsAppUrl(order) {
+function buildWhatsAppUrl(order, settings) {
   const waPhone = order.waPhone || formatWhatsAppPhone(order.phone);
   if (!waPhone) return '';
   const shortDetails =
     order.details.length > 140 ? `${order.details.slice(0, 140)}...` : order.details;
-  const text = WHATSAPP_GREETING.replace(/\{name\}/g, order.name)
+  const template = settings.whatsappGreeting || DEFAULT_SETTINGS.whatsappGreeting;
+  const text = template
+    .replace(/\{name\}/g, order.name)
     .replace(/\{orderId\}/g, String(order.id))
-    .replace(/\{details\}/g, shortDetails);
+    .replace(/\{details\}/g, shortDetails)
+    .replace(/\{storeName\}/g, settings.storeName || DEFAULT_SETTINGS.storeName);
   return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
 }
 
-// --- Signed Session Cookies ---
+// --- Signed Session Cookies (1-year persistent login) ---
 const AUTH_COOKIE = 'wa_admin_session';
-const SESSION_MAX_AGE_SEC = 365 * 24 * 60 * 60; // 1 year
+const SESSION_MAX_AGE_SEC = 365 * 24 * 60 * 60;
 
 function createSessionToken() {
   const payload = Buffer.from(
@@ -211,14 +239,13 @@ function extractAdminToken(req) {
 }
 
 function requireAdmin(req, res, next) {
-  const token = extractAdminToken(req);
-  if (!verifySessionToken(token)) {
+  if (!verifySessionToken(extractAdminToken(req))) {
     return res.status(401).json({ ok: false, error: 'غير مصرح. يرجى تسجيل الدخول كأدمن.' });
   }
   next();
 }
 
-// --- Multer Memory Storage (images saved directly into PostgreSQL BYTEA) ---
+// --- Multer Memory Storage (up to 5 images per order) ---
 const ALLOWED_MIME = new Set([
   'image/jpeg',
   'image/jpg',
@@ -229,7 +256,10 @@ const ALLOWED_MIME = new Set([
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 4 * 1024 * 1024 }, // 4 MB max
+  limits: {
+    fileSize: 4 * 1024 * 1024, // 4 MB per image
+    files: 5, // max 5 images
+  },
   fileFilter: (_req, file, cb) => {
     if (ALLOWED_MIME.has(file.mimetype)) cb(null, true);
     else cb(new Error('INVALID_FILE_TYPE'));
@@ -241,7 +271,6 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
-// Basic security headers
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -253,7 +282,7 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Ensure PostgreSQL table is initialized (works on both Vercel Serverless and standard Node)
+// Ensure DB schema is initialized before any DB-backed route
 let dbReadyPromise = null;
 function ensureDbReady(_req, res, next) {
   if (!dbReadyPromise) {
@@ -270,25 +299,35 @@ function ensureDbReady(_req, res, next) {
     });
 }
 
+app.use('/api/config', ensureDbReady);
 app.use('/api/orders', ensureDbReady);
 app.use('/api/admin/orders', ensureDbReady);
+app.use('/api/admin/settings', ensureDbReady);
 
 // No public /admin URL — redirect back to main customer chat
 app.get(['/admin', '/admin.html'], (_req, res) => {
   res.redirect(302, '/');
 });
 
-app.get('/api/config', (_req, res) => {
+// Public live chat configuration (reflects admin edits immediately!)
+app.get('/api/config', async (_req, res) => {
+  const settings = await getEffectiveSettings();
   res.json({
     ok: true,
-    storeName: STORE_NAME,
-    storeSubtitle: STORE_SUBTITLE,
+    storeName: settings.storeName,
+    storeSubtitle: settings.storeSubtitle,
     defaultCountryCode: DEFAULT_COUNTRY_CODE,
+    welcomeMessage: settings.welcomeMessage,
+    askPhoneMessage: settings.askPhoneMessage,
+    askDetailsMessage: settings.askDetailsMessage,
+    askPhotoMessage: settings.askPhotoMessage,
+    closingMessage: settings.closingMessage,
+    extraReplies: settings.extraReplies,
   });
 });
 
-// Customer order submission
-app.post('/api/orders', upload.single('image'), async (req, res) => {
+// Customer order submission (supports up to 5 images!)
+app.post('/api/orders', upload.array('images', 5), async (req, res) => {
   try {
     const name = String(req.body.name || '').trim();
     const rawPhone = normalizeArabicDigits(req.body.phone || '').trim();
@@ -306,14 +345,15 @@ app.post('/api/orders', upload.single('image'), async (req, res) => {
       return res.status(400).json({ ok: false, error: 'يرجى كتابة تفاصيل الطلب.' });
     }
 
+    const uploadedFiles = Array.isArray(req.files) ? req.files.slice(0, 5) : [];
+
     const created = await db.createOrder({
       name: name.slice(0, 100),
       phone: rawPhone.slice(0, 30),
       waPhone: formatWhatsAppPhone(rawPhone),
       details: details.slice(0, 2000),
       sourcePost: sourcePost || null,
-      imageBuffer: req.file ? req.file.buffer : null,
-      imageMime: req.file ? req.file.mimetype : null,
+      images: uploadedFiles.map((f) => ({ buffer: f.buffer, mimetype: f.mimetype })),
     });
 
     res.status(201).json({ ok: true, order: created });
@@ -323,7 +363,7 @@ app.post('/api/orders', upload.single('image'), async (req, res) => {
   }
 });
 
-// Admin Login (with rate-limiting & strong cookie flags)
+// Admin Login
 app.post('/api/admin/login', (req, res) => {
   const ip = getClientIp(req);
   const limit = checkLoginRateLimit(ip);
@@ -368,17 +408,70 @@ app.post('/api/admin/logout', (_req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/admin/me', (req, res) => {
+app.get('/api/admin/me', async (req, res) => {
   const authenticated = verifySessionToken(extractAdminToken(req));
-  res.json({ ok: true, authenticated, storeName: STORE_NAME, dbMode: db.isPostgres ? 'postgresql' : 'local' });
+  const settings = await getEffectiveSettings();
+  res.json({
+    ok: true,
+    authenticated,
+    storeName: settings.storeName,
+    dbMode: db.isPostgres ? 'postgresql' : 'local',
+  });
 });
 
-// Protected Order Image Route
-app.get('/api/admin/orders/:id/image', requireAdmin, async (req, res) => {
+// Admin Settings (edit store name, replies, closing message, extra replies)
+app.get('/api/admin/settings', requireAdmin, async (_req, res) => {
+  const settings = await getEffectiveSettings();
+  res.json({ ok: true, settings });
+});
+
+app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (!Number.isFinite(id)) return res.status(400).send('Invalid ID');
-    const img = await db.getOrderImage(id);
+    const body = req.body || {};
+    const current = await getEffectiveSettings();
+
+    const cleanStr = (val, fallback, maxLen = 1000) => {
+      if (typeof val !== 'string') return fallback;
+      const trimmed = val.trim();
+      return trimmed ? trimmed.slice(0, maxLen) : fallback;
+    };
+
+    const rawExtras = Array.isArray(body.extraReplies) ? body.extraReplies : current.extraReplies;
+    const extraReplies = rawExtras
+      .filter((r) => r && typeof r.text === 'string' && r.text.trim().length > 0)
+      .slice(0, 20)
+      .map((r) => ({
+        position: r.position === 'start' ? 'start' : 'end',
+        text: r.text.trim().slice(0, 1000),
+      }));
+
+    const updated = {
+      storeName: cleanStr(body.storeName, current.storeName, 80),
+      storeSubtitle: cleanStr(body.storeSubtitle, current.storeSubtitle, 100),
+      welcomeMessage: cleanStr(body.welcomeMessage, current.welcomeMessage, 1000),
+      askPhoneMessage: cleanStr(body.askPhoneMessage, current.askPhoneMessage, 1000),
+      askDetailsMessage: cleanStr(body.askDetailsMessage, current.askDetailsMessage, 1000),
+      askPhotoMessage: cleanStr(body.askPhotoMessage, current.askPhotoMessage, 1000),
+      closingMessage: cleanStr(body.closingMessage, current.closingMessage, 1500),
+      whatsappGreeting: cleanStr(body.whatsappGreeting, current.whatsappGreeting, 1000),
+      extraReplies,
+    };
+
+    await db.saveSettings(updated);
+    res.json({ ok: true, settings: updated });
+  } catch (err) {
+    console.error('Error saving settings:', err);
+    res.status(500).json({ ok: false, error: 'تعذر حفظ الإعدادات.' });
+  }
+});
+
+// Protected Order Image Routes (multi-image + legacy single image)
+app.get('/api/admin/orders/:id/images/:imgId', requireAdmin, async (req, res) => {
+  try {
+    const orderId = parseInt(req.params.id, 10);
+    const imgId = req.params.imgId === 'legacy' ? 'legacy' : parseInt(req.params.imgId, 10);
+    if (!Number.isFinite(orderId)) return res.status(400).send('Invalid ID');
+    const img = await db.getOrderImage(orderId, imgId);
     if (!img) return res.status(404).send('Not found');
     res.setHeader('Content-Type', img.mime);
     res.setHeader('Cache-Control', 'private, max-age=3600');
@@ -389,15 +482,37 @@ app.get('/api/admin/orders/:id/image', requireAdmin, async (req, res) => {
   }
 });
 
+app.get('/api/admin/orders/:id/image', requireAdmin, async (req, res) => {
+  try {
+    const orderId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(orderId)) return res.status(400).send('Invalid ID');
+    const img = await db.getOrderImage(orderId, 'legacy');
+    if (!img) return res.status(404).send('Not found');
+    res.setHeader('Content-Type', img.mime);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(img.data);
+  } catch (err) {
+    console.error('Error serving legacy image:', err);
+    res.status(500).send('Error');
+  }
+});
+
 // Admin Orders List
 app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
   try {
-    const rawOrders = await db.listOrders();
-    const orders = rawOrders.map((order) => ({
-      ...order,
-      whatsappUrl: buildWhatsAppUrl(order),
-      imageUrl: order.hasImage ? `/api/admin/orders/${order.id}/image` : null,
-    }));
+    const [rawOrders, settings] = await Promise.all([db.listOrders(), getEffectiveSettings()]);
+    const orders = rawOrders.map((order) => {
+      const urls = (order.imageIds || []).map((imgId) => `/api/admin/orders/${order.id}/images/${imgId}`);
+      if (order.hasLegacyImage) {
+        urls.unshift(`/api/admin/orders/${order.id}/images/legacy`);
+      }
+      return {
+        ...order,
+        whatsappUrl: buildWhatsAppUrl(order, settings),
+        imageUrls: urls,
+        imageUrl: urls[0] || null,
+      };
+    });
 
     const stats = {
       total: orders.length,
@@ -446,38 +561,31 @@ app.delete('/api/admin/orders/:id', requireAdmin, async (req, res) => {
 });
 
 app.use((err, _req, res, _next) => {
-  if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
-    return res.status(400).json({ ok: false, error: 'حجم الصورة كبير جداً (الحد الأقصى 4 ميجابايت).' });
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({ ok: false, error: 'حجم إحدى الصور كبير جداً (الحد الأقصى 4 ميجابايت).' });
+    }
+    if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+      return res.status(400).json({ ok: false, error: 'الحد الأقصى هو 5 صور فقط في الطلب الواحد.' });
+    }
   }
   if (err && err.message === 'INVALID_FILE_TYPE') {
-    return res.status(400).json({ ok: false, error: 'يرجى رفع صورة صالحة (JPG, PNG, WEBP, GIF).' });
+    return res.status(400).json({ ok: false, error: 'يرجى رفع صور صالحة فقط (JPG, PNG, WEBP, GIF).' });
   }
   console.error(err);
   res.status(500).json({ ok: false, error: 'حدث خطأ غير متوقع في السيرفر.' });
 });
 
-// Export app for Vercel Serverless
 module.exports = app;
 
-// Boot HTTP Server when run directly (local / VPS / Render)
 if (require.main === module) {
   db.initDb()
     .then(() => {
       app.listen(PORT, () => {
         console.log(`\n✅ WhatsApp Order Chat Server is running!`);
         console.log(`📱 Customer Chat Link: http://localhost:${PORT}`);
-        console.log(`🛡️  Admin Dashboard:    http://localhost:${PORT}/admin`);
         if (generatedTempPassword) {
           console.log(`⚠️  No ADMIN_PASSWORD set! Generated one-time password: ${ADMIN_PASSWORD_PLAIN}`);
-          console.log(`   Set ADMIN_PASSWORD_HASH or ADMIN_PASSWORD in .env for production.\n`);
-        } else if (ADMIN_PASSWORD_HASH) {
-          console.log(`🔒 Admin Auth: Protected with scrypt password hash.\n`);
-        } else {
-          if (ADMIN_PASSWORD_PLAIN.length < 10) {
-            console.log(`⚠️  Warning: ADMIN_PASSWORD is short. Use 12+ chars or ADMIN_PASSWORD_HASH.\n`);
-          } else {
-            console.log(`🔒 Admin Auth: Protected with strong password.\n`);
-          }
         }
       });
     })

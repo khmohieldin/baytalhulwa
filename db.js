@@ -11,6 +11,7 @@ let pool = null;
 const DATA_DIR = path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
+const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 let writeQueue = Promise.resolve();
 
 function ensureLocalStorage() {
@@ -58,12 +59,11 @@ async function initDb() {
   pool = new Pool({
     connectionString: cleanDbUrl,
     ssl: useSsl ? { rejectUnauthorized: false } : false,
-    max: 10,
+    max: 5,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
   });
 
-  // Prevent unhandled error crashes when Neon serverless closes idle connections
   pool.on('error', (err) => {
     console.error('PostgreSQL pool idle client error:', err.message);
   });
@@ -85,7 +85,28 @@ async function initDb() {
     );
   `);
 
-  // Start order numbering at 1001 if table is empty
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS order_images (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      image_mime VARCHAR(60) NOT NULL DEFAULT 'image/jpeg',
+      image_data BYTEA NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_order_images_order_id ON order_images(order_id);
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key VARCHAR(80) PRIMARY KEY,
+      value JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
   await pool.query(`
     SELECT setval(
       pg_get_serial_sequence('orders', 'id'),
@@ -97,27 +118,75 @@ async function initDb() {
   console.log('🐘 Storage mode: PostgreSQL connected & ready!');
 }
 
-// --- CRUD Operations ---
-async function createOrder({ name, phone, waPhone, details, sourcePost, imageBuffer, imageMime }) {
+// --- Settings Operations ---
+async function getSettings() {
   if (isPostgres) {
-    const hasImage = Boolean(imageBuffer && imageBuffer.length > 0);
-    const result = await pool.query(
-      `INSERT INTO orders (name, phone, wa_phone, details, source_post, has_image, image_mime, image_data)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING id, created_at`,
-      [
-        name,
-        phone,
-        waPhone,
-        details,
-        sourcePost || null,
-        hasImage,
-        hasImage ? imageMime : null,
-        hasImage ? imageBuffer : null,
-      ]
+    const res = await pool.query(`SELECT value FROM app_settings WHERE key = 'chat_config'`);
+    if (res.rows.length && res.rows[0].value && typeof res.rows[0].value === 'object') {
+      return res.rows[0].value;
+    }
+    return {};
+  }
+
+  ensureLocalStorage();
+  if (!fs.existsSync(SETTINGS_FILE)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) || {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveSettings(configObj) {
+  if (isPostgres) {
+    await pool.query(
+      `INSERT INTO app_settings (key, value, updated_at)
+       VALUES ('chat_config', $1::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [JSON.stringify(configObj)]
     );
-    const row = result.rows[0];
-    return { id: row.id, createdAt: row.created_at.toISOString() };
+    return configObj;
+  }
+
+  ensureLocalStorage();
+  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(configObj, null, 2), 'utf8');
+  return configObj;
+}
+
+// --- Order CRUD Operations ---
+async function createOrder({ name, phone, waPhone, details, sourcePost, images = [] }) {
+  const validImages = Array.isArray(images)
+    ? images.filter((img) => img && img.buffer && img.buffer.length > 0).slice(0, 5)
+    : [];
+
+  if (isPostgres) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `INSERT INTO orders (name, phone, wa_phone, details, source_post, has_image)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, created_at`,
+        [name, phone, waPhone, details, sourcePost || null, validImages.length > 0]
+      );
+      const row = result.rows[0];
+
+      for (const img of validImages) {
+        await client.query(
+          `INSERT INTO order_images (order_id, image_mime, image_data)
+           VALUES ($1, $2, $3)`,
+          [row.id, img.mimetype || 'image/jpeg', img.buffer]
+        );
+      }
+
+      await client.query('COMMIT');
+      return { id: row.id, createdAt: row.created_at.toISOString(), imageCount: validImages.length };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   // Local fallback
@@ -125,12 +194,13 @@ async function createOrder({ name, phone, waPhone, details, sourcePost, imageBuf
   const nextId = (store.lastId || 1000) + 1;
   store.lastId = nextId;
 
-  let imageFile = null;
-  if (imageBuffer && imageBuffer.length > 0) {
-    const ext = imageMime === 'image/png' ? '.png' : imageMime === 'image/webp' ? '.webp' : '.jpg';
-    imageFile = `order-${nextId}-${Date.now()}${ext}`;
-    fs.writeFileSync(path.join(UPLOADS_DIR, imageFile), imageBuffer);
-  }
+  const savedFiles = [];
+  validImages.forEach((img, idx) => {
+    const ext = img.mimetype === 'image/png' ? '.png' : img.mimetype === 'image/webp' ? '.webp' : '.jpg';
+    const fileName = `order-${nextId}-${idx + 1}-${Date.now()}${ext}`;
+    fs.writeFileSync(path.join(UPLOADS_DIR, fileName), img.buffer);
+    savedFiles.push(fileName);
+  });
 
   const order = {
     id: nextId,
@@ -141,57 +211,97 @@ async function createOrder({ name, phone, waPhone, details, sourcePost, imageBuf
     sourcePost: sourcePost || null,
     status: 'new',
     adminNote: '',
-    hasImage: Boolean(imageFile),
-    imageFile,
+    hasImage: savedFiles.length > 0,
+    imageFiles: savedFiles,
     createdAt: new Date().toISOString(),
   };
 
   store.orders.unshift(order);
   await writeLocalStore(store);
-  return { id: order.id, createdAt: order.createdAt };
+  return { id: order.id, createdAt: order.createdAt, imageCount: savedFiles.length };
 }
 
 async function listOrders() {
   if (isPostgres) {
-    const result = await pool.query(
-      `SELECT id, name, phone, wa_phone, details, source_post, status, admin_note, has_image, created_at
-       FROM orders
-       ORDER BY id DESC`
-    );
-    return result.rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      phone: r.phone,
-      waPhone: r.wa_phone,
-      details: r.details,
-      sourcePost: r.source_post,
-      status: r.status,
-      adminNote: r.admin_note,
-      hasImage: r.has_image,
-      createdAt: r.created_at.toISOString(),
-    }));
+    const [ordersRes, imagesRes] = await Promise.all([
+      pool.query(
+        `SELECT id, name, phone, wa_phone, details, source_post, status, admin_note,
+                has_image, (image_data IS NOT NULL) AS has_legacy_image, created_at
+         FROM orders
+         ORDER BY id DESC`
+      ),
+      pool.query(`SELECT id, order_id FROM order_images ORDER BY id ASC`),
+    ]);
+
+    const imagesByOrder = new Map();
+    for (const row of imagesRes.rows) {
+      if (!imagesByOrder.has(row.order_id)) imagesByOrder.set(row.order_id, []);
+      imagesByOrder.get(row.order_id).push(row.id);
+    }
+
+    return ordersRes.rows.map((r) => {
+      const imgIds = imagesByOrder.get(r.id) || [];
+      return {
+        id: r.id,
+        name: r.name,
+        phone: r.phone,
+        waPhone: r.wa_phone,
+        details: r.details,
+        sourcePost: r.source_post,
+        status: r.status,
+        adminNote: r.admin_note,
+        imageIds: imgIds,
+        hasLegacyImage: Boolean(r.has_legacy_image),
+        hasImage: imgIds.length > 0 || Boolean(r.has_legacy_image),
+        createdAt: r.created_at.toISOString(),
+      };
+    });
   }
 
   const store = readLocalStore();
-  return store.orders.map((o) => ({
-    id: o.id,
-    name: o.name,
-    phone: o.phone,
-    waPhone: o.waPhone,
-    details: o.details,
-    sourcePost: o.sourcePost,
-    status: o.status,
-    adminNote: o.adminNote || '',
-    hasImage: Boolean(o.hasImage || o.imageFile || o.image),
-    createdAt: o.createdAt,
-  }));
+  return store.orders.map((o) => {
+    const files = Array.isArray(o.imageFiles)
+      ? o.imageFiles
+      : o.imageFile || o.image
+      ? [o.imageFile || o.image]
+      : [];
+    return {
+      id: o.id,
+      name: o.name,
+      phone: o.phone,
+      waPhone: o.waPhone,
+      details: o.details,
+      sourcePost: o.sourcePost,
+      status: o.status,
+      adminNote: o.adminNote || '',
+      imageIds: files.map((_f, idx) => idx + 1),
+      hasLegacyImage: false,
+      hasImage: files.length > 0,
+      createdAt: o.createdAt,
+    };
+  });
 }
 
-async function getOrderImage(id) {
+async function getOrderImage(orderId, imageId = null) {
   if (isPostgres) {
+    if (imageId && imageId !== 'legacy') {
+      const res = await pool.query(
+        `SELECT image_mime, image_data FROM order_images WHERE id = $1 AND order_id = $2`,
+        [imageId, orderId]
+      );
+      if (res.rows.length && res.rows[0].image_data) {
+        return {
+          mime: res.rows[0].image_mime || 'image/jpeg',
+          data: res.rows[0].image_data,
+        };
+      }
+      return null;
+    }
+
+    // Legacy single image fallback
     const result = await pool.query(
-      `SELECT image_mime, image_data FROM orders WHERE id = $1 AND has_image = TRUE`,
-      [id]
+      `SELECT image_mime, image_data FROM orders WHERE id = $1 AND image_data IS NOT NULL`,
+      [orderId]
     );
     if (!result.rows.length || !result.rows[0].image_data) return null;
     return {
@@ -201,8 +311,15 @@ async function getOrderImage(id) {
   }
 
   const store = readLocalStore();
-  const order = store.orders.find((o) => o.id === id);
-  const fileName = order && (order.imageFile || order.image);
+  const order = store.orders.find((o) => o.id === orderId);
+  if (!order) return null;
+  const files = Array.isArray(order.imageFiles)
+    ? order.imageFiles
+    : order.imageFile || order.image
+    ? [order.imageFile || order.image]
+    : [];
+  const idx = imageId && Number.isFinite(Number(imageId)) ? Number(imageId) - 1 : 0;
+  const fileName = files[idx];
   if (!fileName) return null;
   const fullPath = path.join(UPLOADS_DIR, path.basename(fileName));
   if (!fs.existsSync(fullPath)) return null;
@@ -210,7 +327,6 @@ async function getOrderImage(id) {
   const ext = path.extname(fullPath).toLowerCase();
   const mime =
     ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : ext === '.gif' ? 'image/gif' : 'image/jpeg';
-
   return { mime, data: fs.readFileSync(fullPath) };
 }
 
@@ -255,9 +371,13 @@ async function deleteOrder(id) {
   const idx = store.orders.findIndex((o) => o.id === id);
   if (idx === -1) return false;
   const [removed] = store.orders.splice(idx, 1);
-  const fileName = removed.imageFile || removed.image;
-  if (fileName) {
-    fs.unlink(path.join(UPLOADS_DIR, path.basename(fileName)), () => {});
+  const files = Array.isArray(removed.imageFiles)
+    ? removed.imageFiles
+    : removed.imageFile || removed.image
+    ? [removed.imageFile || removed.image]
+    : [];
+  for (const f of files) {
+    fs.unlink(path.join(UPLOADS_DIR, path.basename(f)), () => {});
   }
   await writeLocalStore(store);
   return true;
@@ -266,6 +386,8 @@ async function deleteOrder(id) {
 module.exports = {
   isPostgres,
   initDb,
+  getSettings,
+  saveSettings,
   createOrder,
   listOrders,
   getOrderImage,
