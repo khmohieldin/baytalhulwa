@@ -52,6 +52,7 @@ const DEFAULT_SETTINGS = {
     process.env.WHATSAPP_GREETING ||
     'أهلاً بك يا {name}، تم استلام طلبك رقم #{orderId} من {storeName} بخصوص: {details}. يسعدنا متابعة طلبك معك!',
   soundcloudUrl: '',
+  soundcloudDurationSec: 30,
   extraReplies: [],
   actionLinks: [],
 };
@@ -326,6 +327,9 @@ app.get('/api/config', async (_req, res) => {
     askPhotoMessage: settings.askPhotoMessage,
     closingMessage: settings.closingMessage,
     soundcloudUrl: settings.soundcloudUrl || '',
+    soundcloudDurationSec: Number.isFinite(Number(settings.soundcloudDurationSec))
+      ? Number(settings.soundcloudDurationSec)
+      : 30,
     extraReplies: settings.extraReplies,
     actionLinks: settings.actionLinks || [],
   });
@@ -471,6 +475,11 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
       .filter((item) => item.title && /^https?:\/\/.+/i.test(item.url))
       .slice(0, 15);
 
+    const rawDur = Number(body.soundcloudDurationSec);
+    const soundcloudDurationSec = Number.isFinite(rawDur)
+      ? Math.max(0, Math.min(3600, Math.round(rawDur)))
+      : Number(current.soundcloudDurationSec ?? 30);
+
     const updated = {
       storeName: cleanStr(body.storeName, current.storeName, 80),
       storeSubtitle: cleanStr(body.storeSubtitle, current.storeSubtitle, 100),
@@ -481,6 +490,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
       closingMessage: cleanStr(body.closingMessage, current.closingMessage, 1500),
       whatsappGreeting: cleanStr(body.whatsappGreeting, current.whatsappGreeting, 1000),
       soundcloudUrl,
+      soundcloudDurationSec,
       extraReplies,
       actionLinks,
     };
