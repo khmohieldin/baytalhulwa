@@ -153,13 +153,14 @@ function buildWhatsAppUrl(order) {
 
 // --- Signed Session Cookies ---
 const AUTH_COOKIE = 'wa_admin_session';
+const SESSION_MAX_AGE_SEC = 365 * 24 * 60 * 60; // 1 year
 
 function createSessionToken() {
   const payload = Buffer.from(
     JSON.stringify({
       role: 'admin',
       iat: Date.now(),
-      exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+      exp: Date.now() + SESSION_MAX_AGE_SEC * 1000,
     })
   ).toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
@@ -201,12 +202,16 @@ function parseCookies(req) {
   return cookies;
 }
 
-function requireAdmin(req, res, next) {
+function extractAdminToken(req) {
   const cookies = parseCookies(req);
   const authHeader = req.headers.authorization || '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-  const token = cookies[AUTH_COOKIE] || bearer;
+  const queryToken = typeof req.query.t === 'string' ? req.query.t : '';
+  return cookies[AUTH_COOKIE] || bearer || queryToken;
+}
 
+function requireAdmin(req, res, next) {
+  const token = extractAdminToken(req);
   if (!verifySessionToken(token)) {
     return res.status(401).json({ ok: false, error: 'غير مصرح. يرجى تسجيل الدخول كأدمن.' });
   }
@@ -268,8 +273,9 @@ function ensureDbReady(_req, res, next) {
 app.use('/api/orders', ensureDbReady);
 app.use('/api/admin/orders', ensureDbReady);
 
-app.get('/admin', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+// No public /admin URL — redirect back to main customer chat
+app.get(['/admin', '/admin.html'], (_req, res) => {
+  res.redirect(302, '/');
 });
 
 app.get('/api/config', (_req, res) => {
@@ -348,23 +354,22 @@ app.post('/api/admin/login', (req, res) => {
     `${AUTH_COOKIE}=${encodeURIComponent(token)}`,
     'HttpOnly',
     'Path=/',
-    `Max-Age=${7 * 24 * 60 * 60}`,
-    'SameSite=Strict',
+    `Max-Age=${SESSION_MAX_AGE_SEC}`,
+    'SameSite=Lax',
   ];
   if (isHttps) cookieParts.push('Secure');
 
   res.setHeader('Set-Cookie', cookieParts.join('; '));
-  res.json({ ok: true });
+  res.json({ ok: true, token });
 });
 
 app.post('/api/admin/logout', (_req, res) => {
-  res.setHeader('Set-Cookie', `${AUTH_COOKIE}=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict`);
+  res.setHeader('Set-Cookie', `${AUTH_COOKIE}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`);
   res.json({ ok: true });
 });
 
 app.get('/api/admin/me', (req, res) => {
-  const cookies = parseCookies(req);
-  const authenticated = verifySessionToken(cookies[AUTH_COOKIE]);
+  const authenticated = verifySessionToken(extractAdminToken(req));
   res.json({ ok: true, authenticated, storeName: STORE_NAME, dbMode: db.isPostgres ? 'postgresql' : 'local' });
 });
 
