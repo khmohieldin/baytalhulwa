@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>نسخة التجربة الفورية • محادثة واتساب + لوحة الأدمن</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --wa-header: #008069;
+      --wa-header-dark: #075e54;
+      --wa-bg: #efeae2;
+      --wa-in: #ffffff;
+      --wa-out: #d9fdd3;
+      --wa-text: #111b21;
+      --wa-muted: #667781;
+      --wa-accent: #00a884;
+      --wa-green: #25d366;
+      --wa-tick: #53bdeb;
+      --wa-footer: #f0f2f5;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #e5e9ec;
+      color: var(--wa-text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Demo Switcher Bar */
+    .demo-bar {
+      background: #111b21;
+      color: #fff;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    }
+    .demo-bar-title {
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .demo-pill {
+      background: #25d366;
+      color: #0b141a;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .demo-tabs {
+      display: flex;
+      gap: 8px;
+    }
+    .demo-tab {
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .demo-tab.active {
+      background: #00a884;
+      border-color: #00a884;
+    }
+    .badge-count {
+      background: #ef4444;
+      color: #fff;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+
+    /* Views */
+    .view { display: none; flex: 1; }
+    .view.active { display: flex; flex-direction: column; }
+
+    /* Customer WhatsApp View */
+    .customer-stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .wa-shell {
+      width: 100%;
+      max-width: 460px;
+      height: min(82vh, 760px);
+      display: flex;
+      flex-direction: column;
+      background: var(--wa-bg);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 12px 36px rgba(11, 20, 26, 0.22);
+    }
+    .wa-header {
+      background: var(--wa-header);
+      color: #fff;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .wa-header-profile { display: flex; align-items: center; gap: 10px; }
+    .wa-avatar {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: #25d366; color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; font-weight: 800;
+    }
+    .wa-online-dot {
+      position: absolute; bottom: 1px; left: 1px;
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #4ade80; border: 2px solid var(--wa-header);
+    }
+    .wa-header h1 { font-size: 15.5px; line-height: 1.25; }
+    .wa-header p { font-size: 12px; opacity: 0.9; }
+    .wa-icon-btn {
+      width: 36px; height: 36px; border-radius: 50%; border: none;
+      background: rgba(255,255,255,0.12); color: #fff; cursor: pointer; font-size: 16px;
+    }
+    .wa-chat {
+      flex: 1; overflow-y: auto; padding: 12px;
+      display: flex; flex-direction: column; gap: 8px;
+      background-color: var(--wa-bg);
+      background-image: radial-gradient(rgba(17,27,33,0.06) 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .wa-date-pill {
+      align-self: center; background: #fff; color: var(--wa-muted);
+      font-size: 12px; font-weight: 700; padding: 3px 12px; border-radius: 8px;
+    }
+    .wa-notice {
+      align-self: center; background: #ffeecd; color: #54656f;
+      font-size: 12px; text-align: center; padding: 6px 12px; border-radius: 8px; max-width: 92%;
+    }
+    .wa-msg {
+      max-width: 85%; padding: 8px 11px 6px; border-radius: 10px;
+      font-size: 14px; line-height: 1.55; white-space: pre-wrap;
+      box-shadow: 0 1px 1.5px rgba(11,20,26,0.12);
+    }
+    .wa-msg.bot { align-self: flex-start; background: #fff; border-top-right-radius: 2px; }
+    .wa-msg.user { align-self: flex-end; background: var(--wa-out); border-top-left-radius: 2px; }
+    .wa-msg-image {
+      display: block; max-width: 220px; max-height: 220px; width: 100%;
+      object-fit: cover; border-radius: 8px; margin-bottom: 5px;
+    }
+    .wa-msg-meta {
+      display: flex; justify-content: flex-end; gap: 4px;
+      margin-top: 3px; font-size: 11px; color: var(--wa-muted);
+    }
+    .wa-ticks { color: var(--wa-tick); letter-spacing: -2px; }
+    .wa-summary {
+      background: #f7faf8; border: 1px solid #d8ebe3; border-radius: 8px;
+      padding: 8px 10px; margin-top: 6px; font-size: 13px; line-height: 1.65;
+    }
+    .wa-quick-actions {
+      display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+      padding: 8px 10px; background: var(--wa-footer); border-top: 1px solid rgba(0,0,0,0.06);
+    }
+    .wa-quick-btn {
+      border: none; border-radius: 20px; padding: 8px 15px;
+      font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .wa-quick-btn.primary { background: var(--wa-accent); color: #fff; }
+    .wa-quick-btn.secondary { background: #fff; color: var(--wa-text); border: 1px solid #d1d7db; }
+    .wa-footer {
+      background: var(--wa-footer); padding: 8px 10px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .wa-input-wrap {
+      flex: 1; background: #fff; border-radius: 24px;
+      display: flex; align-items: center; padding: 3px 10px;
+    }
+    .wa-attach-btn {
+      border: none; background: transparent; cursor: pointer;
+      font-size: 18px; padding: 4px 6px; color: var(--wa-muted);
+    }
+    .wa-text-input {
+      flex: 1; border: none; outline: none; background: transparent;
+      font-family: inherit; font-size: 14.5px; padding: 6px;
+    }
+    .wa-send-btn {
+      width: 42px; height: 42px; border-radius: 50%; border: none;
+      background: var(--wa-accent); color: #fff; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .wa-send-btn svg { transform: scaleX(-1); }
+
+    /* Admin View */
+    .admin-container {
+      max-width: 980px; width: 100%; margin: 20px auto 40px; padding: 0 16px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    }
+    @media (max-width: 640px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stat-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 14px; display: flex; flex-direction: column;
+    }
+    .stat-card span { font-size: 12.5px; color: var(--muted); font-weight: 700; }
+    .stat-card strong { font-size: 24px; font-weight: 800; }
+    .orders-list { display: flex; flex-direction: column; gap: 12px; }
+    .order-card {
+      background: #fff; border: 1px solid var(--border); border-right: 5px solid #d97706;
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .order-card.status-contacted { border-right-color: #0284c7; }
+    .order-card.status-completed { border-right-color: #16a34a; }
+    .order-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #f1f5f9;
+    }
+    .order-body {
+      display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: start;
+    }
+    @media (max-width: 600px) { .order-body { grid-template-columns: 1fr; } }
+    .phone-wa-link {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #e7f8ee; color: #0b7a3e; border: 1px solid #b7ebc9;
+      padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: 14px;
+      text-decoration: none; direction: ltr;
+    }
+    .order-details {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; margin-top: 8px;
+    }
+    .order-thumb {
+      width: 100px; height: 100px; object-fit: cover; border-radius: 10px;
+      border: 1px solid var(--border); cursor: zoom-in;
+    }
+    .btn-wa {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--wa-green); color: #fff; text-decoration: none;
+      padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 13.5px;
+    }
+    .btn-del {
+      border: none; background: #fee2e2; color: #dc2626;
+      padding: 6px 10px; border-radius: 8px; cursor: pointer; font-weight: 700;
+    }
+    .status-select {
+      padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
+      font-family: inherit; font-weight: 700;
+    }
+    .empty-state {
+      background: #fff; border: 1px dashed #cbd5e1; border-radius: 14px;
+      padding: 40px 20px; text-align: center; color: var(--muted);
+    }
+    .lightbox {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.85);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 20px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 92vw; max-height: 85vh; border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <div class="demo-bar">
+    <div class="demo-bar-title">
+      <span class="demo-pill">وضع التجربة الفورية</span>
+      <span>جرّب إرسال طلب كعميل ثم افتح لوحة الأدمن واضغط على الرقم لفتحه في واتساب</span>
+    </div>
+    <div class="demo-tabs">
+      <button id="tabCustomer" class="demo-tab active" type="button">📱 شاشة العميل (واتساب)</button>
+      <button id="tabAdmin" class="demo-tab" type="button">
+        🛡️ لوحة الأدمن <span id="newBadge" class="badge-count" style="display:none;">0</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Customer View -->
+  <section id="customerView" class="view active">
+    <div class="customer-stage">
+      <div class="wa-shell">
+        <header class="wa-header">
+          <div class="wa-header-profile">
+            <div class="wa-avatar">WA<span class="wa-online-dot"></span></div>
+            <div>
+              <h1>خدمة العملاء والطلبات</h1>
+              <p id="storeSubtitle">متصل الآن • نرد فوراً</p>
+            </div>
+          </div>
+          <button id="restartBtn" class="wa-icon-btn" type="button" title="بدء محادثة جديدة">↻</button>
+        </header>
+
+        <main id="chatMessages" class="wa-chat">
+          <div class="wa-date-pill">اليوم</div>
+          <div class="wa-notice">🔒 بياناتك وطلبك تصل مباشرة لفريق خدمة العملاء لسرعة التواصل معك عبر واتساب.</div>
+        </main>
+
+        <div id="quickActions" class="wa-quick-actions" style="display:none;"></div>
+
+        <footer class="wa-footer">
+          <input type="file" id="imageInput" accept="image/*" hidden />
+          <div class="wa-input-wrap">
+            <button id="attachBtn" class="wa-attach-btn" type="button" title="إرفاق صورة">📷</button>
+            <input id="messageInput" class="wa-text-input" type="text" placeholder="اكتب اسمك هنا..." autocomplete="off" />
+          </div>
+          <button id="sendBtn" class="wa-send-btn" type="button" aria-label="إرسال">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+          </button>
+        </footer>
+      </div>
+    </div>
+  </section>
+
+  <!-- Admin View -->
+  <section id="adminView" class="view">
+    <div class="admin-container">
+      <div class="stats-grid">
+        <div class="stat-card"><span>إجمالي الطلبات</span><strong id="statTotal">0</strong></div>
+        <div class="stat-card"><span>جديد</span><strong id="statNew" style="color:#d97706;">0</strong></div>
+        <div class="stat-card"><span>تم التواصل</span><strong id="statContacted" style="color:#0284c7;">0</strong></div>
+        <div class="stat-card"><span>مكتمل</span><strong id="statCompleted" style="color:#16a34a;">0</strong></div>
+      </div>
+      <div id="ordersList" class="orders-list"></div>
+      <div id="emptyState" class="empty-state" style="display:none;">
+        <h3>لا توجد طلبات حتى الآن 📭</h3>
+        <p>انتقل إلى "شاشة العميل" وأرسل طلباً تجريبياً ليظهر هنا فوراً.</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="lightbox" class="lightbox">
+    <img id="lightboxImg" src="" alt="صورة الطلب" />
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'wa_demo_orders_v1';
+    const DEFAULT_COUNTRY_CODE = '20';
+
+    const tabCustomer = document.getElementById('tabCustomer');
+    const tabAdmin = document.getElementById('tabAdmin');
+    const customerView = document.getElementById('customerView');
+    const adminView = document.getElementById('adminView');
+    const newBadge = document.getElementById('newBadge');
+
+    const chatMessages = document.getElementById('chatMessages');
+    const storeSubtitle = document.getElementById('storeSubtitle');
+    const quickActions = document.getElementById('quickActions');
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const attachBtn = document.getElementById('attachBtn');
+    const imageInput = document.getElementById('imageInput');
+    const restartBtn = document.getElementById('restartBtn');
+
+    const ordersList = document.getElementById('ordersList');
+    const emptyState = document.getElementById('emptyState');
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightboxImg');
+
+    function loadOrders() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function saveOrders(orders) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+      updateBadge();
+    }
+
+    function updateBadge() {
+      const count = loadOrders().filter((o) => o.status === 'new').length;
+      newBadge.textContent = count;
+      newBadge.style.display = count > 0 ? 'inline-block' : 'none';
+    }
+
+    function normalizeDigits(str) {
+      return String(str || '')
+        .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+        .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+    }
+
+    function formatWaPhone(raw) {
+      const norm = normalizeDigits(raw).trim();
+      const hasPlus = norm.startsWith('+');
+      let digits = norm.replace(/\D/g, '');
+      if (digits.startsWith('00')) digits = digits.slice(2);
+      else if (!hasPlus) {
+        if (digits.startsWith('0')) digits = DEFAULT_COUNTRY_CODE + digits.slice(1);
+        else if (!digits.startsWith(DEFAULT_COUNTRY_CODE) && digits.length <= 10) {
+          digits = DEFAULT_COUNTRY_CODE + digits;
+        }
+      }
+      return digits;
+    }
+
+    function buildWaUrl(order) {
+      const waPhone = formatWaPhone(order.phone);
+      const text = `أهلاً بك يا ${order.name}، تم استلام طلبك رقم #${order.id} بخصوص: ${order.details}. يسعدنا متابعة طلبك معك!`;
+      return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Switch Tabs
+    tabCustomer.addEventListener('click', () => {
+      tabCustomer.classList.add('active');
+      tabAdmin.classList.remove('active');
+      customerView.classList.add('active');
+      adminView.classList.remove('active');
+    });
+
+    tabAdmin.addEventListener('click', () => {
+      tabAdmin.classList.add('active');
+      tabCustomer.classList.remove('active');
+      adminView.classList.add('active');
+      customerView.classList.remove('active');
+      renderAdmin();
+    });
+
+    // --- Customer Chat Logic ---
+    let step = 'name';
+    let orderData = { name: '', phone: '', details: '', imageDataUrl: null };
+
+    function timeNow() {
+      return new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function addMsg({ sender, text = '', html = '', imageUrl = '' }) {
+      const el = document.createElement('div');
+      el.className = `wa-msg ${sender}`;
+      if (imageUrl) {
+        const img = document.createElement('img');
+        img.src = imageUrl;
+        img.className = 'wa-msg-image';
+        el.appendChild(img);
+      }
+      if (html) {
+        const d = document.createElement('div');
+        d.innerHTML = html;
+        el.appendChild(d);
+      } else if (text) {
+        const d = document.createElement('div');
+        d.textContent = text;
+        el.appendChild(d);
+      }
+      const meta = document.createElement('div');
+      meta.className = 'wa-msg-meta';
+      meta.innerHTML = `<span>${timeNow()}</span>${sender === 'user' ? '<span class="wa-ticks">✓✓</span>' : ''}`;
+      el.appendChild(meta);
+      chatMessages.appendChild(el);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function botReply(payload, delay = 400) {
+      return new Promise((resolve) => {
+        storeSubtitle.textContent = 'يكتب الآن...';
+        setTimeout(() => {
+          storeSubtitle.textContent = 'متصل الآن • نرد فوراً';
+          addMsg({ sender: 'bot', ...payload });
+          resolve();
+        }, delay);
+      });
+    }
+
+    function setActions(btns = []) {
+      quickActions.innerHTML = '';
+      if (!btns.length) {
+        quickActions.style.display = 'none';
+        return;
+      }
+      btns.forEach((b) => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = `wa-quick-btn ${b.variant || 'secondary'}`;
+        el.textContent = b.label;
+        el.onclick = b.onClick;
+        quickActions.appendChild(el);
+      });
+      quickActions.style.display = 'flex';
+    }
+
+    async function showConfirm() {
+      step = 'confirm';
+      messageInput.disabled = true;
+      sendBtn.disabled = true;
+      await botReply({
+        html: `<div>راجع بيانات طلبك قبل الإرسال:</div>
+        <div class="wa-summary">
+          <div><strong>الاسم:</strong> ${escapeHtml(orderData.name)}</div>
+          <div><strong>الرقم:</strong> <span dir="ltr">${escapeHtml(orderData.phone)}</span></div>
+          <div><strong>التفاصيل:</strong> ${escapeHtml(orderData.details)}</div>
+          <div><strong>الصورة:</strong> ${orderData.imageDataUrl ? 'تم إرفاق صورة ✅' : 'بدون صورة'}</div>
+        </div>`,
+      });
+      setActions([
+        { label: '✅ تأكيد وإرسال الطلب', variant: 'primary', onClick: submitDemoOrder },
+        { label: '🔄 تعديل من البداية', variant: 'secondary', onClick: startChat },
+      ]);
+    }
+
+    async function submitDemoOrder() {
+      setActions([]);
+      addMsg({ sender: 'user', text: 'تأكيد وإرسال الطلب ✅' });
+      const orders = loadOrders();
+      const nextId = orders.length ? Math.max(...orders.map((o) => o.id)) + 1 : 1001;
+      orders.unshift({
+        id: nextId,
+        name: orderData.name,
+        phone: orderData.phone,
+        details: orderData.details,
+        imageDataUrl: orderData.imageDataUrl,
+        status: 'new',
+        createdAt: new Date().toISOString(),
+      });
+      saveOrders(orders);
+      step = 'done';
+      await botReply({
+        text: `🎉 تم استلام طلبك بنجاح!\nرقم الطلب: #${nextId}\n\nاضغط الآن على زر "لوحة الأدمن" بالأعلى لرؤية الطلب والضغط على الرقم لفتحه في واتساب!`,
+      });
+      setActions([
+        { label: '🛡️ افتح لوحة الأدمن الآن', variant: 'primary', onClick: () => tabAdmin.click() },
+        { label: '➕ إرسال طلب جديد', variant: 'secondary', onClick: startChat },
+      ]);
+    }
+
+    async function handleSend() {
+      const text = messageInput.value.trim();
+      if (!text) return;
+      messageInput.value = '';
+      addMsg({ sender: 'user', text });
+
+      if (step === 'name') {
+        orderData.name = text;
+        step = 'phone';
+        messageInput.placeholder = 'مثال: 01012345678';
+        messageInput.type = 'tel';
+        await botReply({ text: `أهلاً بك يا ${orderData.name} 👋\nاكتب رقم تليفونك (واتساب) للتواصل معك:` });
+      } else if (step === 'phone') {
+        const norm = normalizeDigits(text);
+        if (norm.replace(/\D/g, '').length < 8) {
+          await botReply({ text: 'يرجى كتابة رقم تليفون صحيح (مثال: 01012345678).' });
+          return;
+        }
+        orderData.phone = norm;
+        step = 'details';
+        messageInput.type = 'text';
+        messageInput.placeholder = 'اكتب تفاصيل الطلب...';
+        await botReply({ text: 'تمام 👍 اكتب تفاصيل طلبك بالكامل:' });
+      } else if (step === 'details') {
+        orderData.details = text;
+        step = 'photo';
+        messageInput.placeholder = 'أرفق صورة من أيقونة الكاميرا أو اضغط تخطي...';
+        await botReply({ text: 'لو عندك صورة للطلب ابعتها دلوقتي 📷 أو اضغط "تخطي بدون صورة".' });
+        setActions([
+          { label: '📷 إرفاق صورة الطلب', variant: 'primary', onClick: () => imageInput.click() },
+          {
+            label: '⏭️ تخطي بدون صورة',
+            variant: 'secondary',
+            onClick: () => {
+              setActions([]);
+              addMsg({ sender: 'user', text: 'تخطي بدون صورة' });
+              showConfirm();
+            },
+          },
+        ]);
+      } else if (step === 'photo') {
+        orderData.details += '\n' + text;
+        setActions([]);
+        showConfirm();
+      }
+    }
+
+    imageInput.addEventListener('change', () => {
+      const file = imageInput.files && imageInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        orderData.imageDataUrl = reader.result;
+        if (step === 'photo') {
+          setActions([]);
+          addMsg({ sender: 'user', imageUrl: orderData.imageDataUrl, text: 'صورة الطلب 📷' });
+          showConfirm();
+        }
+      };
+      reader.readAsDataURL(file);
+      imageInput.value = '';
+    });
+
+    async function startChat() {
+      step = 'name';
+      orderData = { name: '', phone: '', details: '', imageDataUrl: null };
+      chatMessages.querySelectorAll('.wa-msg').forEach((e) => e.remove());
+      setActions([]);
+      messageInput.disabled = false;
+      sendBtn.disabled = false;
+      messageInput.type = 'text';
+      messageInput.placeholder = 'اكتب اسمك هنا...';
+      await botReply({ text: 'أهلاً وسهلاً بك! 👋\nلتسجيل طلبك في ثواني، من فضلك اكتب اسمك الكريم:' }, 300);
+      messageInput.focus();
+    }
+
+    sendBtn.addEventListener('click', handleSend);
+    messageInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); handleSend(); }
+    });
+    attachBtn.addEventListener('click', () => { if (step !== 'done') imageInput.click(); });
+    restartBtn.addEventListener('click', startChat);
+
+    // --- Admin Render ---
+    function renderAdmin() {
+      const orders = loadOrders();
+      document.getElementById('statTotal').textContent = orders.length;
+      document.getElementById('statNew').textContent = orders.filter((o) => o.status === 'new').length;
+      document.getElementById('statContacted').textContent = orders.filter((o) => o.status === 'contacted').length;
+      document.getElementById('statCompleted').textContent = orders.filter((o) => o.status === 'completed').length;
+
+      ordersList.innerHTML = '';
+      emptyState.style.display = orders.length ? 'none' : 'block';
+
+      orders.forEach((order) => {
+        const waUrl = buildWaUrl(order);
+        const card = document.createElement('article');
+        card.className = `order-card status-${order.status}`;
+        card.innerHTML = `
+          <div class="order-head">
+            <div><strong>طلب #${order.id}</strong> <span style="color:#667781;font-size:12.5px;">• ${new Date(order.createdAt).toLocaleString('ar-EG')}</span></div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <select class="status-select" data-id="${order.id}">
+                <option value="new" ${order.status === 'new' ? 'selected' : ''}>🟡 جديد</option>
+                <option value="contacted" ${order.status === 'contacted' ? 'selected' : ''}>🔵 تم التواصل</option>
+                <option value="completed" ${order.status === 'completed' ? 'selected' : ''}>🟢 مكتمل</option>
+              </select>
+              <button class="btn-del" data-del="${order.id}">🗑️</button>
+            </div>
+          </div>
+          <div class="order-body">
+            <div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+                <strong style="font-size:16px;">👤 ${escapeHtml(order.name)}</strong>
+                <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="phone-wa-link wa-trigger" data-id="${order.id}">📱 ${escapeHtml(order.phone)}</a>
+              </div>
+              <div class="order-details">${escapeHtml(order.details)}</div>
+            </div>
+            ${order.imageDataUrl ? `<img src="${order.imageDataUrl}" class="order-thumb" alt="صورة الطلب" />` : ''}
+          </div>
+          <div>
+            <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-wa wa-trigger" data-id="${order.id}">💬 فتح في واتساب والتواصل مع العميل</a>
+          </div>
+        `;
+        ordersList.appendChild(card);
+      });
+    }
+
+    ordersList.addEventListener('change', (e) => {
+      if (e.target.classList.contains('status-select')) {
+        const id = Number(e.target.dataset.id);
+        const orders = loadOrders();
+        const o = orders.find((x) => x.id === id);
+        if (o) { o.status = e.target.value; saveOrders(orders); renderAdmin(); }
+      }
+    });
+
+    ordersList.addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del]');
+      if (del) {
+        const id = Number(del.dataset.del);
+        saveOrders(loadOrders().filter((x) => x.id !== id));
+        renderAdmin();
+        return;
+      }
+      const thumb = e.target.closest('.order-thumb');
+      if (thumb) {
+        lightboxImg.src = thumb.src;
+        lightbox.classList.add('open');
+        return;
+      }
+      const wa = e.target.closest('.wa-trigger');
+      if (wa) {
+        const id = Number(wa.dataset.id);
+        const orders = loadOrders();
+        const o = orders.find((x) => x.id === id);
+        if (o && o.status === 'new') { o.status = 'contacted'; saveOrders(orders); renderAdmin(); }
+      }
+    });
+
+    lightbox.addEventListener('click', () => lightbox.classList.remove('open'));
+
+    updateBadge();
+    startChat();
+  </script>
+</body>
+</html>

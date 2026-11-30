@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#008069" />
+  <title>محادثة الطلبات • واتساب</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/chat.css" />
+</head>
+<body>
+  <div class="wa-shell">
+    <!-- WhatsApp Header -->
+    <header class="wa-header">
+      <div class="wa-header-profile">
+        <div class="wa-avatar">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+            <path d="M12.031 2C6.498 2 2 6.498 2 12.031c0 1.766.462 3.49 1.339 5.01L2 22l5.107-1.339a9.99 9.99 0 0 0 4.924 1.298h.004c5.533 0 10.031-4.498 10.031-10.031S17.564 2 12.031 2zm5.847 14.236c-.246.693-1.44 1.326-1.99 1.41-.504.076-1.158.108-1.87-.118-.434-.138-.99-.322-1.703-.63-2.997-1.295-4.953-4.324-5.103-4.524-.15-.2-1.219-1.622-1.219-3.095s.77-2.196 1.044-2.495c.274-.299.598-.374.797-.374.199 0 .399.002.573.01.184.009.43-.07.673.514.246.598.847 2.07.921 2.22.075.15.125.324.025.524-.1.2-.15.324-.299.499-.15.174-.314.389-.449.524-.15.149-.306.311-.131.61.174.299.776 1.281 1.667 2.076 1.146 1.022 2.112 1.338 2.411 1.488.299.15.474.125.648-.075.175-.2.748-.872.948-1.172.199-.299.399-.249.673-.15.274.1 1.745.823 2.044.972.299.15.499.225.573.349.075.125.075.723-.171 1.416z"/>
+          </svg>
+          <span class="wa-online-dot" aria-hidden="true"></span>
+        </div>
+        <div class="wa-header-info">
+          <h1 id="storeName">خدمة العملاء والطلبات</h1>
+          <p id="storeSubtitle">متصل الآن • نرد فوراً</p>
+        </div>
+      </div>
+      <div class="wa-header-actions">
+        <button id="restartBtn" class="wa-icon-btn" type="button" title="بدء محادثة جديدة" aria-label="بدء محادثة جديدة">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Chat Messages Area -->
+    <main id="chatMessages" class="wa-chat" aria-live="polite">
+      <div class="wa-date-pill">اليوم</div>
+      <div class="wa-notice-banner">
+        🔒 بياناتك وطلبك تصل مباشرة لفريق خدمة العملاء لسرعة التواصل معك عبر واتساب.
+      </div>
+    </main>
+
+    <!-- Quick Actions Bar (contextual buttons like Skip Photo / Attach Photo / Confirm) -->
+    <div id="quickActions" class="wa-quick-actions" hidden></div>
+
+    <!-- Image Preview Bar (when user picks an image before sending) -->
+    <div id="imagePreviewBar" class="wa-preview-bar" hidden>
+      <img id="previewThumb" src="" alt="معاينة الصورة" />
+      <div class="wa-preview-meta">
+        <span id="previewName">صورة الطلب</span>
+        <small>جاهزة للإرسال</small>
+      </div>
+      <button id="removePreviewBtn" type="button" class="wa-preview-remove" aria-label="حذف الصورة">✕</button>
+    </div>
+
+    <!-- WhatsApp Input Bar -->
+    <footer class="wa-footer">
+      <input
+        type="file"
+        id="imageInput"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        hidden
+      />
+      <div class="wa-input-wrap">
+        <button id="attachBtn" class="wa-attach-btn" type="button" title="إرفاق صورة الطلب" aria-label="إرفاق صورة الطلب">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+        </button>
+        <input
+          id="messageInput"
+          type="text"
+          class="wa-text-input"
+          placeholder="اكتب رسالتك هنا..."
+          autocomplete="off"
+        />
+      </div>
+      <button id="sendBtn" class="wa-send-btn" type="button" aria-label="إرسال">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+          <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+        </svg>
+      </button>
+    </footer>
+  </div>
+
+  <script src="/chat.js"></script>
+</body>
+</html>

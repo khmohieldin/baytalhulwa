@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة الأدمن • إدارة الطلبات</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/admin.css" />
+</head>
+<body>
+  <!-- Login View -->
+  <section id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div class="login-logo">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" aria-hidden="true">
+          <path d="M12.031 2C6.498 2 2 6.498 2 12.031c0 1.766.462 3.49 1.339 5.01L2 22l5.107-1.339a9.99 9.99 0 0 0 4.924 1.298h.004c5.533 0 10.031-4.498 10.031-10.031S17.564 2 12.031 2z"/>
+        </svg>
+      </div>
+      <h1>لوحة تحكم الأدمن</h1>
+      <p>سجّل الدخول لعرض طلبات العملاء والتواصل معهم على واتساب</p>
+      <form id="loginForm">
+        <label for="passwordInput">كلمة المرور</label>
+        <input
+          id="passwordInput"
+          type="password"
+          placeholder="أدخل كلمة مرور الأدمن"
+          required
+          autocomplete="current-password"
+        />
+        <div id="loginError" class="error-msg" hidden></div>
+        <button type="submit" class="btn primary full">دخول</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Dashboard View -->
+  <div id="dashboardView" class="dashboard" hidden>
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-badge">WA</div>
+        <div>
+          <h1 id="adminStoreName">لوحة الطلبات</h1>
+          <span>إدارة رسائل العملاء والرد عبر واتساب</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <a href="/" target="_blank" class="btn ghost">👁️ معاينة شاشة العميل</a>
+        <button id="refreshBtn" type="button" class="btn ghost">🔄 تحديث</button>
+        <button id="logoutBtn" type="button" class="btn danger-soft">خروج</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Facebook Post Link Generator -->
+      <section class="link-box">
+        <div class="link-box-head">
+          <strong>🔗 رابط الإرفاق في بوستات فيسبوك</strong>
+          <span>انسخ الرابط وضعه في البوست (يمكنك كتابة اسم البوست لتمييز مصدر كل طلب)</span>
+        </div>
+        <div class="link-box-row">
+          <input
+            id="postTagInput"
+            type="text"
+            placeholder="اسم البوست أو العرض (اختياري) مثال: عرض-الشتاء"
+          />
+          <input id="generatedLink" type="text" readonly dir="ltr" />
+          <button id="copyLinkBtn" type="button" class="btn primary">📋 نسخ الرابط</button>
+        </div>
+      </section>
+
+      <!-- Stats -->
+      <section class="stats-grid">
+        <div class="stat-card">
+          <span>إجمالي الطلبات</span>
+          <strong id="statTotal">0</strong>
+        </div>
+        <div class="stat-card new">
+          <span>طلبات جديدة</span>
+          <strong id="statNew">0</strong>
+        </div>
+        <div class="stat-card contacted">
+          <span>تم التواصل</span>
+          <strong id="statContacted">0</strong>
+        </div>
+        <div class="stat-card completed">
+          <span>مكتملة</span>
+          <strong id="statCompleted">0</strong>
+        </div>
+      </section>
+
+      <!-- Filters & Search -->
+      <section class="toolbar">
+        <div class="tabs" id="filterTabs">
+          <button type="button" class="tab active" data-filter="all">الكل</button>
+          <button type="button" class="tab" data-filter="new">جديد</button>
+          <button type="button" class="tab" data-filter="contacted">تم التواصل</button>
+          <button type="button" class="tab" data-filter="completed">مكتمل</button>
+        </div>
+        <input
+          id="searchInput"
+          type="search"
+          class="search-input"
+          placeholder="ابحث بالاسم أو رقم التليفون أو تفاصيل الطلب..."
+        />
+      </section>
+
+      <!-- Orders List -->
+      <section id="ordersList" class="orders-list"></section>
+      <div id="emptyState" class="empty-state" hidden>
+        <div class="empty-icon">📭</div>
+        <h3>لا توجد طلبات حتى الآن</h3>
+        <p>شارك الرابط في بوستات فيسبوك وستظهر كل طلبات العملاء هنا تلقائياً.</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div id="lightbox" class="lightbox" hidden>
+    <div class="lightbox-inner">
+      <button id="closeLightbox" type="button" class="lightbox-close" aria-label="إغلاق">✕</button>
+      <img id="lightboxImg" src="" alt="صورة الطلب" />
+      <a id="lightboxDownload" href="#" download class="btn primary">⬇️ تحميل الصورة</a>
+    </div>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>
