@@ -53,6 +53,7 @@ const DEFAULT_SETTINGS = {
     'أهلاً بك يا {name}، تم استلام طلبك رقم #{orderId} من {storeName} بخصوص: {details}. يسعدنا متابعة طلبك معك!',
   soundcloudUrl: '',
   extraReplies: [],
+  actionLinks: [],
 };
 
 async function getEffectiveSettings() {
@@ -62,6 +63,7 @@ async function getEffectiveSettings() {
       ...DEFAULT_SETTINGS,
       ...(saved && typeof saved === 'object' ? saved : {}),
       extraReplies: Array.isArray(saved?.extraReplies) ? saved.extraReplies : [],
+      actionLinks: Array.isArray(saved?.actionLinks) ? saved.actionLinks : [],
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -325,6 +327,7 @@ app.get('/api/config', async (_req, res) => {
     closingMessage: settings.closingMessage,
     soundcloudUrl: settings.soundcloudUrl || '',
     extraReplies: settings.extraReplies,
+    actionLinks: settings.actionLinks || [],
   });
 });
 
@@ -453,6 +456,21 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
         ? rawScUrl
         : current.soundcloudUrl || '';
 
+    const rawLinks = Array.isArray(body.actionLinks) ? body.actionLinks : current.actionLinks || [];
+    const actionLinks = rawLinks
+      .filter((item) => item && typeof item.title === 'string' && typeof item.url === 'string')
+      .map((item) => {
+        const title = item.title.trim().slice(0, 100);
+        let url = item.url.trim().slice(0, 600);
+        if (url && !/^https?:\/\//i.test(url)) {
+          url = `https://${url}`;
+        }
+        const position = item.position === 'start' ? 'start' : 'end';
+        return { title, url, position };
+      })
+      .filter((item) => item.title && /^https?:\/\/.+/i.test(item.url))
+      .slice(0, 15);
+
     const updated = {
       storeName: cleanStr(body.storeName, current.storeName, 80),
       storeSubtitle: cleanStr(body.storeSubtitle, current.storeSubtitle, 100),
@@ -464,6 +482,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
       whatsappGreeting: cleanStr(body.whatsappGreeting, current.whatsappGreeting, 1000),
       soundcloudUrl,
       extraReplies,
+      actionLinks,
     };
 
     await db.saveSettings(updated);
