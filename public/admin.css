@@ -9,6 +9,10 @@
   --border: #e2e8f0;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
