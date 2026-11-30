@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/chat.css?v=4" />
-  <link rel="stylesheet" href="/admin.css?v=4" />
+  <link rel="stylesheet" href="/chat.css?v=5" />
+  <link rel="stylesheet" href="/admin.css?v=5" />
 </head>
 <body>
   <div class="wa-shell">
@@ -30,6 +30,7 @@
         </div>
       </div>
       <div class="wa-header-actions">
+        <button id="audioToggleBtn" class="wa-icon-btn" type="button" title="تشغيل/إيقاف الصوت" aria-label="تشغيل/إيقاف الصوت" hidden>🔊</button>
         <button id="restartBtn" class="wa-icon-btn" type="button" title="بدء محادثة جديدة" aria-label="بدء محادثة جديدة">
           <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -256,6 +257,16 @@
               <textarea id="setWhatsappGreeting" rows="2" required></textarea>
             </div>
 
+            <div class="field">
+              <label for="setSoundcloudUrl">🎵 رابط موسيقى خلفية من SoundCloud (اختياري — اتركه فارغاً لإيقاف الصوت)</label>
+              <input
+                id="setSoundcloudUrl"
+                type="url"
+                dir="ltr"
+                placeholder="https://soundcloud.com/artist/track-name"
+              />
+            </div>
+
             <div class="extras-box">
               <div class="extras-head">
                 <div>
@@ -286,7 +297,11 @@
     </div>
   </div>
 
-  <script src="/chat.js?v=4"></script>
-  <script src="/admin-drawer.js?v=4"></script>
+  <!-- Background SoundCloud Audio Container -->
+  <div id="scPlayerHost" class="sc-hidden-host" aria-hidden="true"></div>
+
+  <script src="https://w.soundcloud.com/player/api.js"></script>
+  <script src="/chat.js?v=5"></script>
+  <script src="/admin-drawer.js?v=5"></script>
 </body>
 </html>

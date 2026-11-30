@@ -11,6 +11,96 @@
   const restartBtn = document.getElementById('restartBtn');
   const storeNameEl = document.getElementById('storeName');
   const storeSubtitleEl = document.getElementById('storeSubtitle');
+  const audioToggleBtn = document.getElementById('audioToggleBtn');
+  const scPlayerHost = document.getElementById('scPlayerHost');
+
+  let scWidget = null;
+  let scCurrentUrl = '';
+  let scPlaying = false;
+  let scUserPaused = false;
+  let scUnlockBound = false;
+
+  function setupSoundCloud(url) {
+    const cleanUrl = String(url || '').trim();
+    if (!cleanUrl) {
+      scCurrentUrl = '';
+      scWidget = null;
+      scPlaying = false;
+      if (scPlayerHost) scPlayerHost.innerHTML = '';
+      if (audioToggleBtn) audioToggleBtn.hidden = true;
+      return;
+    }
+
+    if (cleanUrl === scCurrentUrl && scWidget) return;
+    scCurrentUrl = cleanUrl;
+    scUserPaused = false;
+
+    if (audioToggleBtn) {
+      audioToggleBtn.hidden = false;
+      audioToggleBtn.textContent = '🔊';
+    }
+
+    if (!scPlayerHost) return;
+    const iframe = document.createElement('iframe');
+    iframe.width = '100%';
+    iframe.height = '166';
+    iframe.allow = 'autoplay';
+    iframe.scrolling = 'no';
+    iframe.frameBorder = 'no';
+    iframe.src = `https://w.soundcloud.com/player/?url=${encodeURIComponent(
+      cleanUrl
+    )}&auto_play=true&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false&visual=false`;
+
+    scPlayerHost.innerHTML = '';
+    scPlayerHost.appendChild(iframe);
+
+    if (window.SC && typeof window.SC.Widget === 'function') {
+      scWidget = window.SC.Widget(iframe);
+      scWidget.bind(window.SC.Widget.Events.READY, () => {
+        scWidget.setVolume(65);
+        if (!scUserPaused) scWidget.play();
+      });
+      scWidget.bind(window.SC.Widget.Events.PLAY, () => {
+        scPlaying = true;
+        if (audioToggleBtn) audioToggleBtn.textContent = '🔊';
+      });
+      scWidget.bind(window.SC.Widget.Events.PAUSE, () => {
+        scPlaying = false;
+        if (audioToggleBtn) audioToggleBtn.textContent = '🔇';
+      });
+      scWidget.bind(window.SC.Widget.Events.FINISH, () => {
+        if (!scUserPaused) scWidget.play(); // loop gently
+      });
+
+      if (!scUnlockBound) {
+        scUnlockBound = true;
+        const unlockAudio = () => {
+          if (scWidget && !scPlaying && !scUserPaused) {
+            try {
+              scWidget.play();
+            } catch {
+              // ignore
+            }
+          }
+        };
+        document.addEventListener('pointerdown', unlockAudio, { once: true });
+        document.addEventListener('keydown', unlockAudio, { once: true });
+      }
+    }
+  }
+
+  if (audioToggleBtn) {
+    audioToggleBtn.addEventListener('click', () => {
+      if (!scWidget) return;
+      if (scPlaying) {
+        scUserPaused = true;
+        scWidget.pause();
+      } else {
+        scUserPaused = false;
+        scWidget.play();
+      }
+    });
+  }
 
   const urlParams = new URLSearchParams(window.location.search);
   const sourcePost = (urlParams.get('post') || urlParams.get('ref') || '').trim();
@@ -560,6 +650,7 @@
         storeNameEl.textContent = chatConfig.storeName;
         storeSubtitleEl.textContent = chatConfig.storeSubtitle;
         document.title = `${chatConfig.storeName} • محادثة الطلبات`;
+        setupSoundCloud(chatConfig.soundcloudUrl || '');
       }
     } catch {
       // Fallback to defaults

@@ -45,6 +45,7 @@
   const setAskPhotoMessage = document.getElementById('setAskPhotoMessage');
   const setClosingMessage = document.getElementById('setClosingMessage');
   const setWhatsappGreeting = document.getElementById('setWhatsappGreeting');
+  const setSoundcloudUrl = document.getElementById('setSoundcloudUrl');
   const extraRepliesList = document.getElementById('extraRepliesList');
   const addExtraReplyBtn = document.getElementById('addExtraReplyBtn');
   const settingsStatus = document.getElementById('settingsStatus');
@@ -369,6 +370,7 @@
       setAskPhotoMessage.value = s.askPhotoMessage || '';
       setClosingMessage.value = s.closingMessage || '';
       setWhatsappGreeting.value = s.whatsappGreeting || '';
+      if (setSoundcloudUrl) setSoundcloudUrl.value = s.soundcloudUrl || '';
 
       extraRepliesList.innerHTML = '';
       (s.extraReplies || []).forEach((r) => addExtraReplyRow(r.position, r.text));
@@ -398,6 +400,7 @@
       askPhotoMessage: setAskPhotoMessage.value.trim(),
       closingMessage: setClosingMessage.value.trim(),
       whatsappGreeting: setWhatsappGreeting.value.trim(),
+      soundcloudUrl: setSoundcloudUrl ? setSoundcloudUrl.value.trim() : '',
       extraReplies,
     };
 
