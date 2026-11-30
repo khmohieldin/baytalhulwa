@@ -181,6 +181,44 @@
       .replace(/"/g, '&quot;');
   }
 
+  function linkifyText(str) {
+    const escaped = escapeHtml(str);
+    return escaped.replace(
+      /(https?:\/\/[^\s<]+)/gi,
+      (url) =>
+        `<a href="${url}" target="_blank" rel="external noopener noreferrer" class="wa-inline-link">${url}</a>`
+    );
+  }
+
+  function getLinkBrand(url) {
+    const u = String(url || '').toLowerCase();
+    if (u.includes('whatsapp.com') || u.includes('wa.me')) {
+      return { cls: 'wa-brand-whatsapp', icon: '💬' };
+    }
+    if (u.includes('facebook.com') || u.includes('fb.com') || u.includes('fb.me')) {
+      return { cls: 'wa-brand-facebook', icon: '📘' };
+    }
+    if (u.includes('instagram.com')) {
+      return { cls: 'wa-brand-instagram', icon: '📸' };
+    }
+    if (u.includes('tiktok.com')) {
+      return { cls: 'wa-brand-tiktok', icon: '🎵' };
+    }
+    return { cls: '', icon: '🔗' };
+  }
+
+  function buildActionLinksHtml(links) {
+    const items = links
+      .map((item) => {
+        const brand = getLinkBrand(item.url);
+        const safeTitle = escapeHtml(item.title);
+        const safeUrl = escapeHtml(item.url);
+        return `<a href="${safeUrl}" target="_blank" rel="external noopener noreferrer" class="wa-cta-link ${brand.cls}"><span>${brand.icon}</span><span>${safeTitle}</span></a>`;
+      })
+      .join('');
+    return `<div class="wa-links-card">${items}</div>`;
+  }
+
   function addMessage({ sender, text = '', html = '', imageUrls = [] }) {
     const bubble = document.createElement('div');
     bubble.className = `wa-msg ${sender}`;
@@ -204,7 +242,11 @@
       bubble.appendChild(content);
     } else if (text) {
       const content = document.createElement('div');
-      content.textContent = text;
+      if (sender === 'bot') {
+        content.innerHTML = linkifyText(text);
+      } else {
+        content.textContent = text;
+      }
       bubble.appendChild(content);
     }
 
@@ -451,6 +493,12 @@
         );
       }
 
+      // Send any admin-configured closing action link buttons (title only, opens native app!)
+      const endLinks = (chatConfig.actionLinks || []).filter((l) => l.position !== 'start');
+      if (endLinks.length > 0) {
+        await botReply({ html: buildActionLinksHtml(endLinks) }, 380);
+      }
+
       setQuickActions([
         {
           label: '➕ إرسال طلب جديد',
@@ -646,6 +694,11 @@
     const startExtras = (chatConfig.extraReplies || []).filter((r) => r.position === 'start');
     for (const extra of startExtras) {
       await botReply({ text: formatTemplate(extra.text) }, 350);
+    }
+
+    const startLinks = (chatConfig.actionLinks || []).filter((l) => l.position === 'start');
+    if (startLinks.length > 0) {
+      await botReply({ html: buildActionLinksHtml(startLinks) }, 320);
     }
 
     const baseWelcome = formatTemplate(chatConfig.welcomeMessage);

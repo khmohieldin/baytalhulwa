@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/chat.css?v=6" />
-  <link rel="stylesheet" href="/admin.css?v=6" />
+  <link rel="stylesheet" href="/chat.css?v=7" />
+  <link rel="stylesheet" href="/admin.css?v=7" />
 </head>
 <body>
   <div class="wa-shell">
@@ -270,6 +270,17 @@
             <div class="extras-box">
               <div class="extras-head">
                 <div>
+                  <strong>🔗 روابط التواصل (يظهر العنوان فقط كزر يضغط عليه العميل)</strong>
+                  <span>اكتب اسم الصفحة أو القناة والرابط — هيظهر للعميل الاسم بس ولما يضغط عليه يفتح في تطبيق فيسبوك أو واتساب مباشرة</span>
+                </div>
+                <button id="addActionLinkBtn" type="button" class="btn primary">+ إضافة رابط جديد</button>
+              </div>
+              <div id="actionLinksList" class="extras-list"></div>
+            </div>
+
+            <div class="extras-box">
+              <div class="extras-head">
+                <div>
                   <strong>➕ ردود إضافية مخصصة</strong>
                   <span>أضف أي ردود إضافية تظهر للعميل في بداية أو نهاية المحادثة (مثل مواعيد العمل، سياسة التوصيل، أو عرض خاص)</span>
                 </div>
@@ -301,7 +312,7 @@
   <div id="scPlayerHost" class="sc-hidden-host" aria-hidden="true"></div>
 
   <script src="https://w.soundcloud.com/player/api.js"></script>
-  <script src="/chat.js?v=6"></script>
-  <script src="/admin-drawer.js?v=6"></script>
+  <script src="/chat.js?v=7"></script>
+  <script src="/admin-drawer.js?v=7"></script>
 </body>
 </html>

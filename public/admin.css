@@ -649,6 +649,7 @@ body {
 
 .field input,
 .field textarea,
+.extra-item input,
 .extra-item select,
 .extra-item textarea {
   width: 100%;
@@ -664,6 +665,7 @@ body {
 
 .field input:focus,
 .field textarea:focus,
+.extra-item input:focus,
 .extra-item select:focus,
 .extra-item textarea:focus {
   outline: none;

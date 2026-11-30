@@ -46,6 +46,8 @@
   const setClosingMessage = document.getElementById('setClosingMessage');
   const setWhatsappGreeting = document.getElementById('setWhatsappGreeting');
   const setSoundcloudUrl = document.getElementById('setSoundcloudUrl');
+  const actionLinksList = document.getElementById('actionLinksList');
+  const addActionLinkBtn = document.getElementById('addActionLinkBtn');
   const extraRepliesList = document.getElementById('extraRepliesList');
   const addExtraReplyBtn = document.getElementById('addExtraReplyBtn');
   const settingsStatus = document.getElementById('settingsStatus');
@@ -335,6 +337,28 @@
     }
   }
 
+  // --- Action Links (Title + URL, shows only clickable Title button in chat) ---
+  function addActionLinkRow(title = '', url = '', position = 'end') {
+    if (!actionLinksList) return;
+    const item = document.createElement('div');
+    item.className = 'extra-item';
+    item.innerHTML = `
+      <div class="extra-item-top">
+        <select class="link-pos">
+          <option value="end" ${position !== 'start' ? 'selected' : ''}>📍 في نهاية المحادثة (بعد تأكيد الطلب)</option>
+          <option value="start" ${position === 'start' ? 'selected' : ''}>📍 في بداية المحادثة</option>
+        </select>
+        <button type="button" class="btn danger-soft link-del-btn">🗑️ حذف</button>
+      </div>
+      <input type="text" class="link-title" placeholder="عنوان الصفحة أو الزر (مثال: صفحتنا على فيسبوك / قناتنا على واتساب)" />
+      <input type="url" class="link-url" dir="ltr" placeholder="https://facebook.com/... أو https://whatsapp.com/channel/..." />
+    `;
+    item.querySelector('.link-title').value = title;
+    item.querySelector('.link-url').value = url;
+    item.querySelector('.link-del-btn').addEventListener('click', () => item.remove());
+    actionLinksList.appendChild(item);
+  }
+
   // --- Settings & Custom Replies ---
   function addExtraReplyRow(position = 'end', text = '') {
     const item = document.createElement('div');
@@ -372,6 +396,11 @@
       setWhatsappGreeting.value = s.whatsappGreeting || '';
       if (setSoundcloudUrl) setSoundcloudUrl.value = s.soundcloudUrl || '';
 
+      if (actionLinksList) {
+        actionLinksList.innerHTML = '';
+        (s.actionLinks || []).forEach((l) => addActionLinkRow(l.title, l.url, l.position));
+      }
+
       extraRepliesList.innerHTML = '';
       (s.extraReplies || []).forEach((r) => addExtraReplyRow(r.position, r.text));
     } catch (err) {
@@ -383,6 +412,16 @@
     e.preventDefault();
     settingsStatus.textContent = 'جاري الحفظ...';
     settingsStatus.style.color = '#667781';
+
+    const actionLinks = [];
+    if (actionLinksList) {
+      actionLinksList.querySelectorAll('.extra-item').forEach((row) => {
+        const title = row.querySelector('.link-title').value.trim();
+        const url = row.querySelector('.link-url').value.trim();
+        const position = row.querySelector('.link-pos').value;
+        if (title && url) actionLinks.push({ title, url, position });
+      });
+    }
 
     const extraReplies = [];
     extraRepliesList.querySelectorAll('.extra-item').forEach((row) => {
@@ -402,6 +441,7 @@
       whatsappGreeting: setWhatsappGreeting.value.trim(),
       soundcloudUrl: setSoundcloudUrl ? setSoundcloudUrl.value.trim() : '',
       extraReplies,
+      actionLinks,
     };
 
     try {
@@ -433,6 +473,9 @@
     }
   });
 
+  if (addActionLinkBtn) {
+    addActionLinkBtn.addEventListener('click', () => addActionLinkRow('', '', 'end'));
+  }
   addExtraReplyBtn.addEventListener('click', () => addExtraReplyRow('end', ''));
 
   // Main Admin Section Switcher
