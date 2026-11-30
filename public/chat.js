@@ -18,7 +18,19 @@
   let scCurrentUrl = '';
   let scPlaying = false;
   let scUserPaused = false;
+  let scReady = false;
+  let scUserInteracted = false;
   let scUnlockBound = false;
+
+  function tryStartSoundCloud() {
+    if (!scWidget || scPlaying || scUserPaused) return;
+    try {
+      scWidget.setVolume(80);
+      scWidget.play();
+    } catch {
+      // ignore autoplay block until next gesture
+    }
+  }
 
   function setupSoundCloud(url) {
     const cleanUrl = String(url || '').trim();
@@ -26,6 +38,7 @@
       scCurrentUrl = '';
       scWidget = null;
       scPlaying = false;
+      scReady = false;
       if (scPlayerHost) scPlayerHost.innerHTML = '';
       if (audioToggleBtn) audioToggleBtn.hidden = true;
       return;
@@ -34,6 +47,7 @@
     if (cleanUrl === scCurrentUrl && scWidget) return;
     scCurrentUrl = cleanUrl;
     scUserPaused = false;
+    scReady = false;
 
     if (audioToggleBtn) {
       audioToggleBtn.hidden = false;
@@ -44,7 +58,7 @@
     const iframe = document.createElement('iframe');
     iframe.width = '100%';
     iframe.height = '166';
-    iframe.allow = 'autoplay';
+    iframe.allow = 'autoplay; encrypted-media';
     iframe.scrolling = 'no';
     iframe.frameBorder = 'no';
     iframe.src = `https://w.soundcloud.com/player/?url=${encodeURIComponent(
@@ -57,8 +71,8 @@
     if (window.SC && typeof window.SC.Widget === 'function') {
       scWidget = window.SC.Widget(iframe);
       scWidget.bind(window.SC.Widget.Events.READY, () => {
-        scWidget.setVolume(65);
-        if (!scUserPaused) scWidget.play();
+        scReady = true;
+        tryStartSoundCloud();
       });
       scWidget.bind(window.SC.Widget.Events.PLAY, () => {
         scPlaying = true;
@@ -66,25 +80,26 @@
       });
       scWidget.bind(window.SC.Widget.Events.PAUSE, () => {
         scPlaying = false;
-        if (audioToggleBtn) audioToggleBtn.textContent = '🔇';
+        if (scUserPaused && audioToggleBtn) {
+          audioToggleBtn.textContent = '🔇';
+        }
       });
       scWidget.bind(window.SC.Widget.Events.FINISH, () => {
-        if (!scUserPaused) scWidget.play(); // loop gently
+        if (!scUserPaused) tryStartSoundCloud();
       });
 
       if (!scUnlockBound) {
         scUnlockBound = true;
-        const unlockAudio = () => {
-          if (scWidget && !scPlaying && !scUserPaused) {
-            try {
-              scWidget.play();
-            } catch {
-              // ignore
-            }
+        const onUserGesture = () => {
+          scUserInteracted = true;
+          if (scReady && !scPlaying && !scUserPaused) {
+            tryStartSoundCloud();
           }
         };
-        document.addEventListener('pointerdown', unlockAudio, { once: true });
-        document.addEventListener('keydown', unlockAudio, { once: true });
+        document.addEventListener('touchstart', onUserGesture, { passive: true });
+        document.addEventListener('pointerdown', onUserGesture, { passive: true });
+        document.addEventListener('click', onUserGesture, { passive: true });
+        document.addEventListener('keydown', onUserGesture, { passive: true });
       }
     }
   }

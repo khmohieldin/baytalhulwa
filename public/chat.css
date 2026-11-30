@@ -545,9 +545,9 @@ body {
 
 .sc-hidden-host {
   position: fixed;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
+  width: 10px;
+  height: 10px;
+  opacity: 0.01;
   pointer-events: none;
   bottom: 0;
   right: 0;
