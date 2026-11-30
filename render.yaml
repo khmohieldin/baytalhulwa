@@ -1,28 +1,23 @@
-databases:
-  - name: whatsapp-orders-db
-    plan: free
-    databaseName: whatsapp_orders
-    user: whatsapp_admin
-
 services:
   - type: web
-    name: whatsapp-order-chat
+    name: bayt-alhulwa-whatsapp-orders
     runtime: node
     plan: free
     buildCommand: npm install
     startCommand: npm start
+    healthCheckPath: /api/config
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: whatsapp-orders-db
-          property: connectionString
+        sync: false
       - key: SESSION_SECRET
         generateValue: true
       - key: ADMIN_PASSWORD
         sync: false
       - key: STORE_NAME
-        value: خدمة العملاء والطلبات
+        value: بيت الحلوة
       - key: STORE_SUBTITLE
         value: متصل الآن • نرد فوراً
       - key: DEFAULT_COUNTRY_CODE
         value: "20"
+      - key: WHATSAPP_GREETING
+        value: "أهلاً بك يا {name}، تم استلام طلبك رقم #{orderId} من بيت الحلوة بخصوص: {details}. يسعدنا متابعة طلبك معك!"

@@ -354,18 +354,61 @@
     }
   }
 
-  function handleImageSelected() {
-    const file = imageInput.files && imageInput.files[0];
-    if (!file) return;
+  function compressImageIfNeeded(file) {
+    return new Promise((resolve) => {
+      if (!file || file.type === 'image/gif') return resolve(file);
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxDim = 1280;
+        let { width, height } = img;
+        if (width <= maxDim && height <= maxDim && file.size <= 1.5 * 1024 * 1024) {
+          return resolve(file);
+        }
+        if (width > height && width > maxDim) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else if (height > maxDim) {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) return resolve(file);
+            resolve(new File([blob], 'order-photo.jpg', { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          0.82
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
+  }
 
-    if (!file.type.startsWith('image/')) {
+  async function handleImageSelected() {
+    const rawFile = imageInput.files && imageInput.files[0];
+    if (!rawFile) return;
+
+    if (!rawFile.type.startsWith('image/')) {
       alert('يرجى اختيار ملف صورة فقط (JPG, PNG, WEBP).');
       imageInput.value = '';
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert('حجم الصورة كبير جداً، الحد الأقصى 5 ميجابايت.');
+    const file = await compressImageIfNeeded(rawFile);
+
+    if (file.size > 4 * 1024 * 1024) {
+      alert('حجم الصورة كبير جداً، الحد الأقصى 4 ميجابايت.');
       imageInput.value = '';
       return;
     }

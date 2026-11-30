@@ -48,14 +48,24 @@ async function initDb() {
     return;
   }
 
+  const cleanDbUrl = DATABASE_URL.replace(/([?&])channel_binding=[^&]*(&?)/i, (_m, sep, trail) =>
+    sep === '?' && trail ? '?' : trail ? sep : ''
+  ).replace(/[?&]$/, '');
+
   const useSsl =
-    !DATABASE_URL.includes('localhost') && !DATABASE_URL.includes('127.0.0.1');
+    !cleanDbUrl.includes('localhost') && !cleanDbUrl.includes('127.0.0.1');
 
   pool = new Pool({
-    connectionString: DATABASE_URL,
+    connectionString: cleanDbUrl,
     ssl: useSsl ? { rejectUnauthorized: false } : false,
     max: 10,
     idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+  });
+
+  // Prevent unhandled error crashes when Neon serverless closes idle connections
+  pool.on('error', (err) => {
+    console.error('PostgreSQL pool idle client error:', err.message);
   });
 
   await pool.query(`
