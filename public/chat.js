@@ -1,4 +1,6 @@
 (() => {
+  const MAX_IMAGES = 5;
+
   const chatMessages = document.getElementById('chatMessages');
   const messageInput = document.getElementById('messageInput');
   const sendBtn = document.getElementById('sendBtn');
@@ -6,9 +8,6 @@
   const imageInput = document.getElementById('imageInput');
   const quickActions = document.getElementById('quickActions');
   const imagePreviewBar = document.getElementById('imagePreviewBar');
-  const previewThumb = document.getElementById('previewThumb');
-  const previewName = document.getElementById('previewName');
-  const removePreviewBtn = document.getElementById('removePreviewBtn');
   const restartBtn = document.getElementById('restartBtn');
   const storeNameEl = document.getElementById('storeName');
   const storeSubtitleEl = document.getElementById('storeSubtitle');
@@ -16,7 +15,22 @@
   const urlParams = new URLSearchParams(window.location.search);
   const sourcePost = (urlParams.get('post') || urlParams.get('ref') || '').trim();
 
-  let defaultSubtitle = 'متصل الآن • نرد فوراً';
+  let chatConfig = {
+    storeName: 'بيت الحلوة',
+    storeSubtitle: 'متصل الآن • نرد فوراً',
+    welcomeMessage:
+      'أهلاً وسهلاً بك في {storeName}! 👋\nيسعدنا استقبال طلبك والتواصل معك على واتساب.\n\nلتسجيل طلبك في ثواني، من فضلك اكتب اسمك الكريم:',
+    askPhoneMessage:
+      'أهلاً بك يا {name} 👋\nمن فضلك اكتب رقم تليفونك (يفضل عليه واتساب) عشان نتواصل معك بسهولة:',
+    askDetailsMessage:
+      'تمام جداً 👍\nدلوقتي اكتب تفاصيل طلبك بالكامل (اسم المنتج، اللون أو المقاس، الكمية، أو أي ملاحظات):',
+    askPhotoMessage:
+      'لو عندك صور للطلب أو المنتج ابعتها دلوقتي (بحد أقصى 5 صور) 📷\nولو مفيش صور اضغط على "تخطي بدون صور".',
+    closingMessage:
+      '🎉 تم استلام طلبك بنجاح في {storeName}!\nرقم الطلب: #{orderId}\n\nسيتواصل معك فريقنا قريباً على واتساب من خلال الرقم الذي أدخلته. شكراً لتواصلك معنا يا {name}!',
+    extraReplies: [],
+  };
+
   let step = 'name'; // name -> phone -> details -> photo -> confirm -> done
   let isBusy = false;
 
@@ -24,8 +38,7 @@
     name: '',
     phone: '',
     details: '',
-    imageFile: null,
-    imagePreviewUrl: '',
+    images: [], // array of { file, previewUrl }
   };
 
   function getTimeNow() {
@@ -41,22 +54,43 @@
       .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
   }
 
+  function formatTemplate(tpl, vars = {}) {
+    return String(tpl || '')
+      .replace(/\{storeName\}/g, vars.storeName ?? chatConfig.storeName)
+      .replace(/\{name\}/g, vars.name ?? orderData.name)
+      .replace(/\{orderId\}/g, vars.orderId ?? '')
+      .replace(/\{details\}/g, vars.details ?? orderData.details);
+  }
+
   function scrollToBottom() {
     requestAnimationFrame(() => {
       chatMessages.scrollTop = chatMessages.scrollHeight;
     });
   }
 
-  function addMessage({ sender, text = '', html = '', imageUrl = '' }) {
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function addMessage({ sender, text = '', html = '', imageUrls = [] }) {
     const bubble = document.createElement('div');
     bubble.className = `wa-msg ${sender}`;
 
-    if (imageUrl) {
-      const img = document.createElement('img');
-      img.src = imageUrl;
-      img.alt = 'صورة الطلب';
-      img.className = 'wa-msg-image';
-      bubble.appendChild(img);
+    if (Array.isArray(imageUrls) && imageUrls.length > 0) {
+      const grid = document.createElement('div');
+      grid.className = `wa-msg-gallery count-${Math.min(imageUrls.length, 5)}`;
+      for (const url of imageUrls) {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = 'صورة الطلب';
+        img.className = 'wa-msg-image';
+        grid.appendChild(img);
+      }
+      bubble.appendChild(grid);
     }
 
     if (html) {
@@ -81,7 +115,7 @@
     return bubble;
   }
 
-  function botReply(payload, delay = 520) {
+  function botReply(payload, delay = 480) {
     return new Promise((resolve) => {
       storeSubtitleEl.textContent = 'يكتب الآن...';
       const typingBubble = document.createElement('div');
@@ -93,7 +127,7 @@
 
       setTimeout(() => {
         typingBubble.remove();
-        storeSubtitleEl.textContent = defaultSubtitle;
+        storeSubtitleEl.textContent = chatConfig.storeSubtitle;
         addMessage({ sender: 'bot', ...payload });
         resolve();
       }, delay);
@@ -128,22 +162,110 @@
     }
   }
 
-  function clearPendingImage() {
-    if (orderData.imagePreviewUrl) {
-      URL.revokeObjectURL(orderData.imagePreviewUrl);
+  function clearPendingImages() {
+    for (const item of orderData.images) {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
     }
-    orderData.imageFile = null;
-    orderData.imagePreviewUrl = '';
+    orderData.images = [];
     imageInput.value = '';
-    imagePreviewBar.hidden = true;
+    renderImagePreviewBar();
   }
 
-  function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function renderImagePreviewBar() {
+    if (!orderData.images.length) {
+      imagePreviewBar.innerHTML = '';
+      imagePreviewBar.hidden = true;
+      return;
+    }
+
+    imagePreviewBar.hidden = false;
+    imagePreviewBar.innerHTML = `
+      <div class="wa-multi-preview-header">
+        <span>الصور المختارة (${orderData.images.length} / ${MAX_IMAGES})</span>
+        <button type="button" class="wa-clear-all-btn" id="clearAllImgsBtn">مسح الكل</button>
+      </div>
+      <div class="wa-multi-preview-strip">
+        ${orderData.images
+          .map(
+            (img, idx) => `
+          <div class="wa-thumb-chip">
+            <img src="${img.previewUrl}" alt="صورة ${idx + 1}" />
+            <button type="button" class="wa-chip-remove" data-idx="${idx}" aria-label="حذف">✕</button>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+    `;
+
+    const clearBtn = document.getElementById('clearAllImgsBtn');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        clearPendingImages();
+        if (step === 'photo') renderPhotoStepActions();
+      });
+    }
+
+    imagePreviewBar.querySelectorAll('.wa-chip-remove').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.idx);
+        const [removed] = orderData.images.splice(idx, 1);
+        if (removed && removed.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+        renderImagePreviewBar();
+        if (step === 'photo') renderPhotoStepActions();
+      });
+    });
+  }
+
+  function renderPhotoStepActions() {
+    const count = orderData.images.length;
+    const btns = [];
+
+    if (count > 0) {
+      btns.push({
+        label: `✅ متابعة بالصور (${count})`,
+        variant: 'primary',
+        onClick: proceedWithSelectedPhotos,
+      });
+    }
+
+    if (count < MAX_IMAGES) {
+      btns.push({
+        label: count === 0 ? `📷 إرفاق صور الطلب (حتى ${MAX_IMAGES})` : `➕ إضافة صور (${count}/${MAX_IMAGES})`,
+        variant: count === 0 ? 'primary' : 'secondary',
+        onClick: () => imageInput.click(),
+      });
+    }
+
+    btns.push({
+      label: '⏭️ تخطي بدون صور',
+      variant: 'secondary',
+      onClick: async () => {
+        clearPendingImages();
+        setQuickActions([]);
+        addMessage({ sender: 'user', text: 'تخطي بدون صور' });
+        await showReviewStep();
+      },
+    });
+
+    setQuickActions(btns);
+  }
+
+  async function proceedWithSelectedPhotos() {
+    if (!orderData.images.length) return;
+    const caption = messageInput.value.trim();
+    if (caption) {
+      orderData.details = `${orderData.details}\nملاحظة مع الصور: ${caption}`;
+      messageInput.value = '';
+    }
+    imagePreviewBar.hidden = true;
+    setQuickActions([]);
+    addMessage({
+      sender: 'user',
+      imageUrls: orderData.images.map((i) => i.previewUrl),
+      text: caption || `صور الطلب (${orderData.images.length}) 📷`,
+    });
+    await showReviewStep();
   }
 
   async function showReviewStep() {
@@ -153,17 +275,18 @@
       disabled: true,
     });
 
+    const imgCount = orderData.images.length;
     const summaryHtml = `
       <div>ممتاز! راجع بيانات طلبك قبل الإرسال:</div>
       <div class="wa-summary-card">
         <div><strong>الاسم:</strong> ${escapeHtml(orderData.name)}</div>
         <div><strong>رقم التليفون:</strong> <span dir="ltr">${escapeHtml(orderData.phone)}</span></div>
         <div><strong>تفاصيل الطلب:</strong> ${escapeHtml(orderData.details)}</div>
-        <div><strong>صورة الطلب:</strong> ${orderData.imageFile ? 'تم إرفاق صورة ✅' : 'بدون صورة'}</div>
+        <div><strong>صور الطلب:</strong> ${imgCount > 0 ? `تم إرفاق ${imgCount} صورة ✅` : 'بدون صور'}</div>
       </div>
     `;
 
-    await botReply({ html: summaryHtml }, 450);
+    await botReply({ html: summaryHtml }, 420);
 
     setQuickActions([
       {
@@ -193,8 +316,8 @@
     if (sourcePost) {
       formData.append('sourcePost', sourcePost);
     }
-    if (orderData.imageFile) {
-      formData.append('image', orderData.imageFile);
+    for (const img of orderData.images.slice(0, MAX_IMAGES)) {
+      formData.append('images', img.file);
     }
 
     try {
@@ -209,12 +332,19 @@
       }
 
       step = 'done';
-      await botReply(
-        {
-          text: `🎉 تم استلام طلبك بنجاح!\nرقم الطلب: #${data.order.id}\n\nسيتواصل معك فريقنا قريباً على واتساب من خلال الرقم الذي أدخلته. شكراً لتواصلك معنا!`,
-        },
-        600
-      );
+      const closingText = formatTemplate(chatConfig.closingMessage, {
+        orderId: String(data.order.id),
+      });
+      await botReply({ text: closingText }, 520);
+
+      // Send any admin-configured closing extra replies
+      const endExtras = (chatConfig.extraReplies || []).filter((r) => r.position === 'end');
+      for (const extra of endExtras) {
+        await botReply(
+          { text: formatTemplate(extra.text, { orderId: String(data.order.id) }) },
+          450
+        );
+      }
 
       setQuickActions([
         {
@@ -250,21 +380,8 @@
   async function handleSend() {
     if (isBusy) return;
 
-    // If user is on the photo step and has selected an image
-    if (step === 'photo' && orderData.imageFile) {
-      const caption = messageInput.value.trim();
-      if (caption) {
-        orderData.details = `${orderData.details}\nملاحظة مع الصورة: ${caption}`;
-      }
-      messageInput.value = '';
-      imagePreviewBar.hidden = true;
-      setQuickActions([]);
-      addMessage({
-        sender: 'user',
-        imageUrl: orderData.imagePreviewUrl,
-        text: caption || 'صورة الطلب 📷',
-      });
-      await showReviewStep();
+    if (step === 'photo' && orderData.images.length > 0) {
+      await proceedWithSelectedPhotos();
       return;
     }
 
@@ -285,9 +402,7 @@
         placeholder: 'مثال: 01012345678',
         type: 'tel',
       });
-      await botReply({
-        text: `أهلاً بك يا ${orderData.name} 👋\nمن فضلك اكتب رقم تليفونك (يفضل عليه واتساب) عشان نتواصل معك بسهولة:`,
-      });
+      await botReply({ text: formatTemplate(chatConfig.askPhoneMessage) });
       return;
     }
 
@@ -303,12 +418,10 @@
       orderData.phone = normalized;
       step = 'details';
       setInputState({
-        placeholder: 'اكتب تفاصيل طلبك (المنتج، الكمية، العنوان...) ',
+        placeholder: 'اكتب تفاصيل طلبك (المنتج، الكمية، العنوان...)',
         type: 'text',
       });
-      await botReply({
-        text: 'تمام جداً 👍\nدلوقتي اكتب تفاصيل طلبك بالكامل (اسم المنتج، اللون أو المقاس، الكمية، أو أي ملاحظات):',
-      });
+      await botReply({ text: formatTemplate(chatConfig.askDetailsMessage) });
       return;
     }
 
@@ -320,34 +433,15 @@
       orderData.details = text;
       step = 'photo';
       setInputState({
-        placeholder: 'اضغط على أيقونة الكاميرا لإرفاق صورة أو اختر تخطي...',
+        placeholder: 'اضغط على الكاميرا لاختيار حتى 5 صور أو اختر تخطي...',
         type: 'text',
       });
-      await botReply({
-        text: 'لو عندك صورة للطلب أو المنتج ابعتها دلوقتي 📷\nولو مفيش صورة اضغط على "تخطي بدون صورة".',
-      });
-      setQuickActions([
-        {
-          label: '📷 إرفاق صورة الطلب',
-          variant: 'primary',
-          onClick: () => imageInput.click(),
-        },
-        {
-          label: '⏭️ تخطي بدون صورة',
-          variant: 'secondary',
-          onClick: async () => {
-            clearPendingImage();
-            setQuickActions([]);
-            addMessage({ sender: 'user', text: 'تخطي بدون صورة' });
-            await showReviewStep();
-          },
-        },
-      ]);
+      await botReply({ text: formatTemplate(chatConfig.askPhotoMessage) });
+      renderPhotoStepActions();
       return;
     }
 
     if (step === 'photo') {
-      // User typed an extra note instead of uploading a photo
       orderData.details = `${orderData.details}\n${text}`;
       setQuickActions([]);
       await showReviewStep();
@@ -361,9 +455,9 @@
       const url = URL.createObjectURL(file);
       img.onload = () => {
         URL.revokeObjectURL(url);
-        const maxDim = 1280;
+        const maxDim = 1024;
         let { width, height } = img;
-        if (width <= maxDim && height <= maxDim && file.size <= 1.5 * 1024 * 1024) {
+        if (width <= maxDim && height <= maxDim && file.size <= 700 * 1024) {
           return resolve(file);
         }
         if (width > height && width > maxDim) {
@@ -381,10 +475,10 @@
         canvas.toBlob(
           (blob) => {
             if (!blob) return resolve(file);
-            resolve(new File([blob], 'order-photo.jpg', { type: 'image/jpeg' }));
+            resolve(new File([blob], `order-photo-${Date.now()}.jpg`, { type: 'image/jpeg' }));
           },
           'image/jpeg',
-          0.82
+          0.78
         );
       };
       img.onerror = () => {
@@ -396,45 +490,34 @@
   }
 
   async function handleImageSelected() {
-    const rawFile = imageInput.files && imageInput.files[0];
-    if (!rawFile) return;
+    const selectedFiles = Array.from(imageInput.files || []);
+    imageInput.value = '';
+    if (!selectedFiles.length) return;
 
-    if (!rawFile.type.startsWith('image/')) {
-      alert('يرجى اختيار ملف صورة فقط (JPG, PNG, WEBP).');
-      imageInput.value = '';
+    const remainingSlots = MAX_IMAGES - orderData.images.length;
+    if (remainingSlots <= 0) {
+      alert(`الحد الأقصى هو ${MAX_IMAGES} صور فقط في الطلب الواحد.`);
       return;
     }
 
-    const file = await compressImageIfNeeded(rawFile);
-
-    if (file.size > 4 * 1024 * 1024) {
-      alert('حجم الصورة كبير جداً، الحد الأقصى 4 ميجابايت.');
-      imageInput.value = '';
-      return;
+    if (selectedFiles.length > remainingSlots) {
+      alert(`يمكنك إرفاق بحد أقصى ${MAX_IMAGES} صور فقط. سيتم إضافة أول ${remainingSlots} صور.`);
     }
 
-    if (orderData.imagePreviewUrl) {
-      URL.revokeObjectURL(orderData.imagePreviewUrl);
-    }
-
-    orderData.imageFile = file;
-    orderData.imagePreviewUrl = URL.createObjectURL(file);
-
-    if (step === 'photo') {
-      // Immediately send photo in chat & proceed to review for effortless UX
-      imagePreviewBar.hidden = true;
-      setQuickActions([]);
-      addMessage({
-        sender: 'user',
-        imageUrl: orderData.imagePreviewUrl,
-        text: 'صورة الطلب 📷',
+    const filesToProcess = selectedFiles.slice(0, remainingSlots);
+    for (const rawFile of filesToProcess) {
+      if (!rawFile.type.startsWith('image/')) continue;
+      const compressed = await compressImageIfNeeded(rawFile);
+      if (compressed.size > 4 * 1024 * 1024) continue;
+      orderData.images.push({
+        file: compressed,
+        previewUrl: URL.createObjectURL(compressed),
       });
-      showReviewStep();
-    } else {
-      // Attached early: show preview bar so it's included with the order
-      previewThumb.src = orderData.imagePreviewUrl;
-      previewName.textContent = file.name;
-      imagePreviewBar.hidden = false;
+    }
+
+    renderImagePreviewBar();
+    if (step === 'photo') {
+      renderPhotoStepActions();
     }
   }
 
@@ -444,10 +527,9 @@
     orderData.name = '';
     orderData.phone = '';
     orderData.details = '';
-    clearPendingImage();
+    clearPendingImages();
     setQuickActions([]);
 
-    // Remove previous messages except date pill & notice banner
     chatMessages.querySelectorAll('.wa-msg').forEach((el) => el.remove());
 
     setInputState({
@@ -456,9 +538,15 @@
       disabled: false,
     });
 
+    const startExtras = (chatConfig.extraReplies || []).filter((r) => r.position === 'start');
+    for (const extra of startExtras) {
+      await botReply({ text: formatTemplate(extra.text) }, 350);
+    }
+
+    const baseWelcome = formatTemplate(chatConfig.welcomeMessage);
     const welcomeText = sourcePost
-      ? `أهلاً وسهلاً بك! 👋\nشكراً لتواصلك معنا بخصوص (${sourcePost}).\n\nلتسجيل طلبك بسرعة، من فضلك اكتب اسمك الكريم:`
-      : 'أهلاً وسهلاً بك! 👋\nيسعدنا استقبال طلبك والتواصل معك على واتساب.\n\nلتسجيل طلبك في ثواني، من فضلك اكتب اسمك الكريم:';
+      ? `📌 بخصوص: (${sourcePost})\n\n${baseWelcome}`
+      : baseWelcome;
 
     await botReply({ text: welcomeText }, 420);
   }
@@ -468,21 +556,21 @@
       const res = await fetch('/api/config');
       const data = await res.json();
       if (data.ok) {
-        if (data.storeName) {
-          storeNameEl.textContent = data.storeName;
-          document.title = `${data.storeName} • واتساب`;
-        }
-        if (data.storeSubtitle) {
-          defaultSubtitle = data.storeSubtitle;
-          storeSubtitleEl.textContent = defaultSubtitle;
-        }
+        chatConfig = { ...chatConfig, ...data };
+        storeNameEl.textContent = chatConfig.storeName;
+        storeSubtitleEl.textContent = chatConfig.storeSubtitle;
+        document.title = `${chatConfig.storeName} • محادثة الطلبات`;
       }
     } catch {
-      // Fallback to default texts
+      // Fallback to defaults
     }
   }
 
-  // Event listeners
+  // Expose live reload hook for Admin Settings save
+  window.reloadChatConfig = async () => {
+    await loadConfig();
+  };
+
   sendBtn.addEventListener('click', handleSend);
   messageInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -495,9 +583,7 @@
     imageInput.click();
   });
   imageInput.addEventListener('change', handleImageSelected);
-  removePreviewBtn.addEventListener('click', clearPendingImage);
   restartBtn.addEventListener('click', startConversation);
 
-  // Boot
   loadConfig().then(startConversation);
 })();

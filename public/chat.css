@@ -255,14 +255,35 @@ body {
   border-color: transparent var(--wa-out) transparent transparent;
 }
 
+.wa-msg-gallery {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 5px;
+  max-width: 248px;
+}
+
+.wa-msg-gallery.count-1 {
+  grid-template-columns: 1fr;
+}
+
+.wa-msg-gallery.count-2,
+.wa-msg-gallery.count-3,
+.wa-msg-gallery.count-4,
+.wa-msg-gallery.count-5 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .wa-msg-image {
   display: block;
-  max-width: 240px;
-  max-height: 240px;
   width: 100%;
+  height: 118px;
   object-fit: cover;
   border-radius: 8px;
-  margin-bottom: 5px;
+}
+
+.wa-msg-gallery.count-1 .wa-msg-image {
+  height: auto;
+  max-height: 230px;
 }
 
 .wa-msg-meta {
@@ -386,54 +407,76 @@ body {
   cursor: not-allowed;
 }
 
-/* Image Preview Bar */
+/* Multi-Image Preview Bar */
 .wa-preview-bar {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   padding: 8px 12px;
   background: #ffffff;
   border-top: 1px solid #e2e8f0;
   flex-shrink: 0;
 }
 
-.wa-preview-bar img {
-  width: 46px;
-  height: 46px;
+.wa-multi-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--wa-header-dark);
+}
+
+.wa-clear-all-btn {
+  border: none;
+  background: #fee2e2;
+  color: #dc2626;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.wa-multi-preview-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.wa-thumb-chip {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+}
+
+.wa-thumb-chip img {
+  width: 100%;
+  height: 100%;
   border-radius: 8px;
   object-fit: cover;
   border: 1px solid #d1d7db;
 }
 
-.wa-preview-meta {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.wa-preview-meta span {
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.wa-preview-meta small {
-  font-size: 11.5px;
-  color: var(--wa-accent);
-}
-
-.wa-preview-remove {
-  width: 30px;
-  height: 30px;
+.wa-chip-remove {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   border: none;
-  background: #fee2e2;
-  color: #dc2626;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Footer Input Bar */
